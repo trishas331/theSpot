@@ -31,18 +31,37 @@ const zoomFromDelta = (delta) =>
   Math.max(1, Math.min(18, Math.round(Math.log2(360 / (delta || 0.06)))));
 
 // Lives inside the map: hands the Leaflet map to our ref and forwards taps.
-function Bridge({ onReady, onPress }) {
+function Bridge({ onReady, onPress, onRegionChangeComplete }) {
   const map = useMap();
   useEffect(() => {
     onReady(map);
     return () => onReady(null);
   }, [map, onReady]);
-  useMapEvents({ click: () => onPress && onPress() });
+  useMapEvents({
+    click: () => onPress && onPress(),
+    // Report the visible area the same way react-native-maps does.
+    moveend: () => onRegionChangeComplete && onRegionChangeComplete(regionOf(map)),
+  });
+  // Also report the starting area once the map is ready.
+  useEffect(() => {
+    if (onRegionChangeComplete) onRegionChangeComplete(regionOf(map));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
   return null;
 }
 
+function regionOf(map) {
+  const b = map.getBounds();
+  return {
+    latitude: (b.getNorth() + b.getSouth()) / 2,
+    longitude: (b.getEast() + b.getWest()) / 2,
+    latitudeDelta: b.getNorth() - b.getSouth(),
+    longitudeDelta: b.getEast() - b.getWest(),
+  };
+}
+
 const MapView = forwardRef(function MapView(
-  { initialRegion, onPress, children },
+  { initialRegion, onPress, onRegionChangeComplete, children },
   ref
 ) {
   useLeafletCss();
@@ -96,6 +115,7 @@ const MapView = forwardRef(function MapView(
 
   return (
     <MapContainer
+      preferCanvas // draws hundreds of pins much faster than separate elements
       center={center}
       zoom={zoom}
       zoomControl={false}
@@ -103,11 +123,15 @@ const MapView = forwardRef(function MapView(
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}
     >
       <TileLayer
-        attribution="&copy; OpenStreetMap contributors"
+        attribution="&copy; OpenStreetMap contributors · Places: Overture Maps Foundation"
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <ZoomControl position="bottomright" />
-      <Bridge onReady={handleReady} onPress={onPress} />
+      <Bridge
+        onReady={handleReady}
+        onPress={onPress}
+        onRegionChangeComplete={onRegionChangeComplete}
+      />
       {children}
     </MapContainer>
   );
@@ -115,12 +139,13 @@ const MapView = forwardRef(function MapView(
 
 export default MapView;
 
-export function Marker({ coordinate, onPress }) {
+export function Marker({ coordinate, onPress, pinColor = "#e11d48" }) {
+  const featured = pinColor === "#e11d48";
   return (
     <CircleMarker
       center={[coordinate.latitude, coordinate.longitude]}
-      radius={9}
-      pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#e11d48", fillOpacity: 1 }}
+      radius={featured ? 9 : 6}
+      pathOptions={{ color: "#ffffff", weight: 2, fillColor: pinColor, fillOpacity: 1 }}
       bubblingMouseEvents={false} // a pin tap must not also count as a map tap
       eventHandlers={{
         click: () => onPress && onPress({ stopPropagation() {} }),

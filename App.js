@@ -9,7 +9,14 @@ import {
 } from "react-native";
 import MapView, { Marker, Polyline } from "./MapWrapper";
 import * as Location from "expo-location";
-import { supabase } from "./lib/supabase";
+import {
+  fetchFeatured,
+  fetchPlacesInBox,
+  regionToBox,
+  PLACES_MAX_DELTA,
+  FILTERS,
+  matchesFilter,
+} from "./lib/spots";
 import SubmitSpot from "./SubmitSpot";
 import RouteSearch, { RouteResults } from "./RoutePanel";
 
@@ -51,28 +58,40 @@ async function getLocation() {
 export default function App() {
   const mapRef = useRef(null);
   const [selected, setSelected] = useState(null); // the spot whose card is open
-  const [category, setCategory] = useState("All");
+  const [filter, setFilter] = useState("All");
   const [userLoc, setUserLoc] = useState(null); // { latitude, longitude } or null
-  const [spots, setSpots] = useState([]); // loaded from Supabase
+  const [spots, setSpots] = useState([]); // featured (trending) spots, all loaded at start
+  const [places, setPlaces] = useState([]); // background places for the area on screen
+  const [zoomedOut, setZoomedOut] = useState(false);
+  const placesRequest = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showSubmit, setShowSubmit] = useState(false);
   const [showRoute, setShowRoute] = useState(false);
   const [route, setRoute] = useState(null); // active route, or null
 
-  // Fetch all spots from the database once, when the app opens.
+  // Load the featured spots once, when the app opens.
   useEffect(() => {
-    (async () => {
-      const { data, error } = await supabase.from("spots").select("*");
-      if (error) {
-        setError(error.message);
-      } else {
-        // The database uses why_viral; the rest of the app uses whyViral.
-        setSpots(data.map((r) => ({ ...r, whyViral: r.why_viral })));
-      }
-      setLoading(false);
-    })();
+    fetchFeatured()
+      .then(setSpots)
+      .catch((e) => setError(e.message))
+      .finally(() => setLoading(false));
   }, []);
+
+  // When the map stops moving, load background places for that area
+  // (only when zoomed in enough for them to be useful).
+  async function onRegionChange(region) {
+    const tooFar = region.latitudeDelta > PLACES_MAX_DELTA;
+    setZoomedOut(tooFar);
+    if (tooFar) return;
+    const req = ++placesRequest.current; // ignore answers to older requests
+    try {
+      const found = await fetchPlacesInBox(regionToBox(region));
+      if (req === placesRequest.current) setPlaces(found);
+    } catch (e) {
+      console.warn("Could not load places:", e?.message);
+    }
+  }
 
   // Ask for location once when the app opens; Route asks again if this didn't work.
   useEffect(() => {
@@ -85,15 +104,13 @@ export default function App() {
     return loc;
   }
 
-  // Build the filter chips from the data: All, Bakery, Cafe, ...
-  const categories = useMemo(
-    () => ["All", ...Array.from(new Set(spots.map((s) => s.category)))],
-    [spots]
-  );
-
   const visibleSpots = useMemo(
-    () => spots.filter((s) => category === "All" || s.category === category),
-    [spots, category]
+    () => spots.filter((s) => matchesFilter(s, filter)),
+    [spots, filter]
+  );
+  const visiblePlaces = useMemo(
+    () => (zoomedOut ? [] : places.filter((s) => matchesFilter(s, filter))),
+    [places, filter, zoomedOut]
   );
 
   // Once spots load, zoom the map to fit all the pins.
@@ -121,8 +138,8 @@ export default function App() {
     });
   }, [route]);
 
-  function pickCategory(cat) {
-    setCategory(cat);
+  function pickFilter(f) {
+    setFilter(f);
     setSelected(null); // close the card so it can't show a spot that's now hidden
   }
 
@@ -152,14 +169,17 @@ export default function App() {
         initialRegion={INITIAL_REGION}
         showsUserLocation
         onPress={() => setSelected(null)}
+        onRegionChangeComplete={onRegionChange}
       >
         {route && (
           <Polyline coordinates={route.coordinates} strokeWidth={4} strokeColor="#2563eb" />
         )}
-        {(route ? route.spots : visibleSpots).map((spot) => (
+        {(route ? route.spots : [...visiblePlaces, ...visibleSpots]).map((spot) => (
           <Marker
             key={spot.id}
             coordinate={{ latitude: spot.lat, longitude: spot.lon }}
+            // Trending spots are pink; background places are a quieter blue-gray.
+            pinColor={spot.source ? "#64748b" : "#e11d48"}
             onPress={(e) => {
               e.stopPropagation(); // don't let the map's onPress close the card
               setSelected(spot);
@@ -168,34 +188,43 @@ export default function App() {
         ))}
       </MapView>
 
-      {/* Category filter chips */}
+      {/* Filter chips: All, Free, Eat, Drink, Do, See, Shop */}
       <View style={styles.chipBar}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {categories.map((cat) => (
+          {FILTERS.map((f) => (
             <TouchableOpacity
-              key={cat}
-              onPress={() => pickCategory(cat)}
-              style={[styles.chip, category === cat && styles.chipActive]}
+              key={f}
+              onPress={() => pickFilter(f)}
+              style={[styles.chip, filter === f && styles.chipActive]}
             >
               <Text
                 style={[
                   styles.chipText,
-                  category === cat && styles.chipTextActive,
+                  filter === f && styles.chipTextActive,
                 ]}
               >
-                {cat}
+                {f}
               </Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
       </View>
 
-      {(loading || error) && (
+      {(loading || error || (zoomedOut && !route)) && (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>
-            {loading ? "Loading spots..." : `Couldn't load spots: ${error}`}
+            {loading
+              ? "Loading spots..."
+              : error
+                ? `Couldn't load spots: ${error}`
+                : "Zoom in to see parks, museums & more"}
           </Text>
         </View>
+      )}
+
+      {/* Credit for the background place data (required by its license). */}
+      {Platform.OS !== "web" && (
+        <Text style={styles.credit}>Places: Overture Maps Foundation · OpenStreetMap</Text>
       )}
 
       {/* Jump to my location */}
@@ -246,12 +275,14 @@ export default function App() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>{selected.name}</Text>
           <Text style={styles.cardMeta}>
-            {selected.category} · {selected.neighborhood}
+            {[selected.category, selected.price, selected.neighborhood]
+              .filter(Boolean)
+              .join(" · ")}
             {selectedDistance !== null
               ? ` · ${selectedDistance.toFixed(1)} mi away`
               : ""}
           </Text>
-          <Text style={styles.cardWhy}>{selected.whyViral}</Text>
+          {selected.whyViral && <Text style={styles.cardWhy}>{selected.whyViral}</Text>}
           <Text style={styles.cardAddress}>{selected.address}</Text>
         </View>
       )}
@@ -336,6 +367,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
+  },
+  credit: {
+    position: "absolute",
+    left: 8,
+    bottom: 8,
+    fontSize: 9,
+    color: "#555",
+    backgroundColor: "rgba(255,255,255,0.7)",
+    paddingHorizontal: 4,
   },
   cardTitle: { fontSize: 20, fontWeight: "700", color: "#111" },
   cardMeta: { fontSize: 13, color: "#666", marginTop: 2, marginBottom: 8 },

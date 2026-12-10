@@ -12,9 +12,16 @@ import {
 } from "react-native";
 import { geocodeDestination, fetchRoute } from "./lib/directions";
 import { spotsNearRoute } from "./lib/route";
+import { fetchPlacesAlongRoute } from "./lib/spots";
 
 // How close (in miles) a spot must be to the route to count as "along the way".
 const MAX_MILES = 0.5;
+// Most background places (parks, museums...) to list along one route.
+const MAX_PLACES = 30;
+
+// Rough box around DC, Maryland and Northern Virginia suburbs.
+const inDMV = (p) =>
+  p.latitude > 38.4 && p.latitude < 39.5 && p.longitude > -77.9 && p.longitude < -76.5;
 
 // Screen where the user types a destination.
 export default function RouteSearch({
@@ -44,19 +51,31 @@ export default function RouteSearch({
         setMessage("Turn on location access so we can start the route from where you are.");
         return;
       }
-      // Plain place names get "Arlington, VA" added so they don't resolve to another city.
-      const query = text.includes(",") ? text : text + ", Arlington, VA";
-      const to = await geocodeDestination(query);
+      // Try the text as typed; if that lands outside the DMV (or nowhere),
+      // try again assuming Arlington, so "Ballston Quarter" doesn't end up in another state.
+      let to = await geocodeDestination(text);
+      if ((!to || !inDMV(to)) && !text.includes(",")) {
+        to = (await geocodeDestination(text + ", Arlington, VA")) || to;
+      }
       if (!to) {
         setMessage("Couldn't find that place. Try a full street address.");
         return;
       }
       const r = await fetchRoute(from, to);
+      // Featured (trending) spots first, then the closest background places.
+      const featured = spotsNearRoute(spots, r.coordinates, MAX_MILES);
+      let places = [];
+      try {
+        const nearby = await fetchPlacesAlongRoute(r.coordinates, MAX_MILES);
+        places = spotsNearRoute(nearby, r.coordinates, MAX_MILES).slice(0, MAX_PLACES);
+      } catch (e) {
+        console.warn("Could not load places along route:", e?.message);
+      }
       onRoute({
         coordinates: r.coordinates,
         distanceMiles: r.distanceMiles,
         durationMin: r.durationMin,
-        spots: spotsNearRoute(spots, r.coordinates, MAX_MILES),
+        spots: [...featured, ...places],
       });
       setDest("");
       onClose();
@@ -76,7 +95,7 @@ export default function RouteSearch({
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>Where to?</Text>
           <Text style={styles.sub}>
-            We&apos;ll find the trending spots along your drive.
+            We&apos;ll find trending spots and things to do along your drive.
           </Text>
           <TextInput
             style={styles.input}
@@ -125,9 +144,10 @@ export function RouteResults({ route, selected, onSelect, onClear }) {
             <TouchableOpacity key={s.id} style={styles.row} onPress={() => onSelect(s)}>
               <Text style={styles.rowName}>{s.name}</Text>
               <Text style={styles.rowMeta}>
-                {s.category} · {s.neighborhood} · {s.routeDistance.toFixed(2)} mi off route
+                {[s.category, s.price, s.neighborhood].filter(Boolean).join(" · ")} ·{" "}
+                {s.routeDistance.toFixed(2)} mi off route
               </Text>
-              {open && <Text style={styles.rowWhy}>{s.whyViral}</Text>}
+              {open && s.whyViral && <Text style={styles.rowWhy}>{s.whyViral}</Text>}
               {open && <Text style={styles.rowAddr}>{s.address}</Text>}
             </TouchableOpacity>
           );
