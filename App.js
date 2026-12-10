@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -16,6 +16,8 @@ import {
   PLACES_MAX_DELTA,
   FILTERS,
   SAVED,
+  TRENDING,
+  fetchTrending,
   matchesFilter,
   fetchSpotById,
 } from "./lib/spots";
@@ -69,7 +71,32 @@ export default function App() {
   const [selected, setSelected] = useState(null); // the spot whose card is open
   const [filter, setFilter] = useState("All");
   const [vibe, setVibe] = useState("Any vibe");
-  const { saved, toggle: toggleSaved, isSaved } = useSaved();
+  const [trendCounts, setTrendCounts] = useState(new Map()); // spot id -> saves this week
+  const [trendSpots, setTrendSpots] = useState([]);
+  // Keep trending numbers in step with this device's own taps.
+  const onSaveChange = useCallback((spot, nowSaved) => {
+    setTrendCounts((prev) => {
+      const next = new Map(prev);
+      const n = Math.max(0, (next.get(spot.id) || 0) + (nowSaved ? 1 : -1));
+      if (n === 0) next.delete(spot.id);
+      else next.set(spot.id, n);
+      return next;
+    });
+    if (nowSaved) {
+      setTrendSpots((prev) => (prev.some((s) => s.id === spot.id) ? prev : [...prev, spot]));
+    }
+  }, []);
+  const { saved, toggle: toggleSaved, isSaved } = useSaved(onSaveChange);
+
+  // Load this week's most-saved spots once, when the app opens.
+  useEffect(() => {
+    fetchTrending()
+      .then(({ counts, spots }) => {
+        setTrendCounts(counts);
+        setTrendSpots(spots);
+      })
+      .catch((e) => console.warn("Could not load trending:", e?.message));
+  }, []);
   const [userLoc, setUserLoc] = useState(null); // { latitude, longitude } or null
   const [spots, setSpots] = useState([]); // featured (trending) spots, all loaded at start
   const [places, setPlaces] = useState([]); // background places for the area on screen
@@ -136,21 +163,28 @@ export default function App() {
 
   const keep = (s) => matchesFilter(s, filter) && matchesVibe(s, vibe);
   const showingSaved = filter === SAVED;
+  const showingTrending = filter === TRENDING;
+  const savesOf = (spot) => trendCounts.get(spot.id) || 0;
 
   // What's on the map: saved spots only, or featured spots + nearby places.
   const mapSpots = useMemo(() => {
     if (showingSaved) return saved.filter((s) => matchesVibe(s, vibe));
+    if (showingTrending)
+      return trendSpots.filter((s) => trendCounts.get(s.id) > 0 && matchesVibe(s, vibe));
     const featured = spots.filter(keep);
     const nearby = zoomedOut ? [] : places.filter(keep);
     return [...nearby, ...featured]; // featured last so their pins draw on top
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spots, places, saved, filter, vibe, zoomedOut]);
+  }, [spots, places, saved, trendSpots, trendCounts, filter, vibe, zoomedOut]);
 
   // The route list follows the same filters ("free + outdoors along my drive").
   const routeSpots = useMemo(
-    () => (route ? route.spots.filter(keep).filter((s) => !showingSaved || isSaved(s)) : []),
+    () => (route ? route.spots
+          .filter(keep)
+          .filter((s) => !showingSaved || isSaved(s))
+          .filter((s) => !showingTrending || savesOf(s) > 0) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [route, filter, vibe, saved]
+    [route, filter, vibe, saved, trendCounts]
   );
 
   // Once spots load, zoom the map to fit all the pins.
@@ -235,8 +269,9 @@ export default function App() {
       <ChipRow top={TOP} options={VIBE_NAMES} value={vibe} onPick={pickVibe} />
       <ChipRow top={TOP + ROW} options={FILTERS} value={filter} onPick={pickFilter} />
 
-      {(loading || error || (zoomedOut && !route && !showingSaved) ||
-        (showingSaved && saved.length === 0)) && (
+      {(loading || error || (zoomedOut && !route && !showingSaved && !showingTrending) ||
+        (showingSaved && saved.length === 0) ||
+        (showingTrending && mapSpots.length === 0)) && (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>
             {loading
@@ -245,6 +280,8 @@ export default function App() {
                 ? `Couldn't load spots: ${error}`
                 : showingSaved
                   ? "Tap ♡ on any spot to save it here"
+                  : showingTrending
+                    ? "Nothing trending yet. Save spots with ♡ to start it!"
                   : "Zoom in to see parks, museums & more"}
           </Text>
         </View>
@@ -316,6 +353,11 @@ export default function App() {
               : ""}
           </Text>
           {selected.whyViral && <Text style={styles.cardWhy}>{selected.whyViral}</Text>}
+          {savesOf(selected) > 0 && (
+            <Text style={styles.cardTrend}>
+              🔥 {savesOf(selected)} save{savesOf(selected) === 1 ? "" : "s"} this week
+            </Text>
+          )}
           <Text style={styles.cardAddress}>{selected.address}</Text>
           <SpotActions spot={selected} />
         </View>
@@ -414,6 +456,7 @@ const styles = StyleSheet.create({
   cardTitle: { fontSize: 20, fontWeight: "700", color: "#111", flex: 1, marginRight: 8 },
   cardMeta: { fontSize: 13, color: "#666", marginTop: 2, marginBottom: 8 },
   cardWhy: { fontSize: 14, color: "#222", lineHeight: 20 },
+  cardTrend: { fontSize: 13, fontWeight: "600", color: "#e11d48", marginTop: 8 },
   cardAddress: { fontSize: 12, color: "#888", marginTop: 8 },
 });
 
