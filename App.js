@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   Platform,
 } from "react-native";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapView, { Marker, Polyline } from "./MapWrapper";
 import * as Location from "expo-location";
 import { supabase } from "./lib/supabase";
 import SubmitSpot from "./SubmitSpot";
@@ -32,6 +32,20 @@ function distanceMiles(lat1, lon1, lat2, lon2) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// Ask for the user's location. Returns { latitude, longitude } or null.
+// Never throws: the app still works without location, just without distances.
+async function getLocation() {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== "granted") return null;
+    const pos = await Location.getCurrentPositionAsync({});
+    return { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+  } catch (e) {
+    console.warn("Could not get location:", e?.message);
+    return null;
+  }
 }
 
 export default function App() {
@@ -60,18 +74,16 @@ export default function App() {
     })();
   }, []);
 
-  // Ask for location permission once, when the app opens.
+  // Ask for location once when the app opens; Route asks again if this didn't work.
   useEffect(() => {
-    (async () => {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") return; // app still works, just without distances
-      const pos = await Location.getCurrentPositionAsync({});
-      setUserLoc({
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-      });
-    })();
+    getLocation().then((loc) => loc && setUserLoc(loc));
   }, []);
+
+  async function locateUser() {
+    const loc = await getLocation();
+    if (loc) setUserLoc(loc);
+    return loc;
+  }
 
   // Build the filter chips from the data: All, Bakery, Cafe, ...
   const categories = useMemo(
@@ -210,6 +222,7 @@ export default function App() {
         visible={showRoute}
         onClose={() => setShowRoute(false)}
         userLoc={userLoc}
+        requestLocation={locateUser}
         spots={spots}
         onRoute={(r) => {
           setSelected(null);

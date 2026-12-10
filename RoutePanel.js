@@ -17,7 +17,14 @@ import { spotsNearRoute } from "./lib/route";
 const MAX_MILES = 0.5;
 
 // Screen where the user types a destination.
-export default function RouteSearch({ visible, onClose, userLoc, spots, onRoute }) {
+export default function RouteSearch({
+  visible,
+  onClose,
+  userLoc,
+  requestLocation,
+  spots,
+  onRoute,
+}) {
   const [dest, setDest] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(null);
@@ -28,13 +35,15 @@ export default function RouteSearch({ visible, onClose, userLoc, spots, onRoute 
       setMessage("Enter a destination.");
       return;
     }
-    if (!userLoc) {
-      setMessage("Turn on location access so we can start the route from where you are.");
-      return;
-    }
     setBusy(true);
     setMessage(null);
     try {
+      // If location wasn't available when the app opened, ask again now.
+      const from = userLoc || (await requestLocation());
+      if (!from) {
+        setMessage("Turn on location access so we can start the route from where you are.");
+        return;
+      }
       // Plain place names get "Arlington, VA" added so they don't resolve to another city.
       const query = text.includes(",") ? text : text + ", Arlington, VA";
       const to = await geocodeDestination(query);
@@ -42,7 +51,7 @@ export default function RouteSearch({ visible, onClose, userLoc, spots, onRoute 
         setMessage("Couldn't find that place. Try a full street address.");
         return;
       }
-      const r = await fetchRoute(userLoc, to);
+      const r = await fetchRoute(from, to);
       onRoute({
         coordinates: r.coordinates,
         distanceMiles: r.distanceMiles,
@@ -67,7 +76,7 @@ export default function RouteSearch({ visible, onClose, userLoc, spots, onRoute 
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <Text style={styles.title}>Where to?</Text>
           <Text style={styles.sub}>
-            We'll find the trending spots along your drive.
+            We&apos;ll find the trending spots along your drive.
           </Text>
           <TextInput
             style={styles.input}
