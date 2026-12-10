@@ -140,11 +140,10 @@ const MapView = forwardRef(function MapView(
 export default MapView;
 
 export function Marker({ coordinate, onPress, pinColor = "#e11d48" }) {
-  const featured = pinColor === "#e11d48";
   return (
     <CircleMarker
       center={[coordinate.latitude, coordinate.longitude]}
-      radius={featured ? 9 : 6}
+      radius={8}
       pathOptions={{ color: "#ffffff", weight: 2, fillColor: pinColor, fillOpacity: 1 }}
       bubblingMouseEvents={false} // a pin tap must not also count as a map tap
       eventHandlers={{

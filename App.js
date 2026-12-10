@@ -15,10 +15,19 @@ import {
   regionToBox,
   PLACES_MAX_DELTA,
   FILTERS,
+  SAVED,
   matchesFilter,
+  fetchSpotById,
 } from "./lib/spots";
+import { VIBE_NAMES, matchesVibe } from "./lib/vibes";
+import { useSaved } from "./lib/saved";
+import SpotActions, { SaveButton } from "./SpotActions";
 import SubmitSpot from "./SubmitSpot";
 import RouteSearch, { RouteResults } from "./RoutePanel";
+
+// Vertical layout of the floating controls (two rows of chips, then buttons).
+const TOP = Platform.OS === "ios" ? 60 : 40;
+const ROW = 44;
 
 // Where the map opens: the Clarendon / Courthouse / Ballston corridor,
 // where the seed data is densest.
@@ -59,6 +68,8 @@ export default function App() {
   const mapRef = useRef(null);
   const [selected, setSelected] = useState(null); // the spot whose card is open
   const [filter, setFilter] = useState("All");
+  const [vibe, setVibe] = useState("Any vibe");
+  const { saved, toggle: toggleSaved, isSaved } = useSaved();
   const [userLoc, setUserLoc] = useState(null); // { latitude, longitude } or null
   const [spots, setSpots] = useState([]); // featured (trending) spots, all loaded at start
   const [places, setPlaces] = useState([]); // background places for the area on screen
@@ -93,6 +104,25 @@ export default function App() {
     }
   }
 
+  // Shared links look like ...?spot=123: open that spot when the app starts (web).
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const id = new URLSearchParams(window.location.search).get("spot");
+    if (!id) return;
+    fetchSpotById(id)
+      .then((spot) => {
+        if (!spot) return;
+        setSelected(spot);
+        setTimeout(() => {
+          mapRef.current?.animateToRegion(
+            { latitude: spot.lat, longitude: spot.lon, latitudeDelta: 0.02, longitudeDelta: 0.02 },
+            600
+          );
+        }, 800); // after the first "fit all pins" zoom
+      })
+      .catch(() => {});
+  }, []);
+
   // Ask for location once when the app opens; Route asks again if this didn't work.
   useEffect(() => {
     getLocation().then((loc) => loc && setUserLoc(loc));
@@ -104,13 +134,23 @@ export default function App() {
     return loc;
   }
 
-  const visibleSpots = useMemo(
-    () => spots.filter((s) => matchesFilter(s, filter)),
-    [spots, filter]
-  );
-  const visiblePlaces = useMemo(
-    () => (zoomedOut ? [] : places.filter((s) => matchesFilter(s, filter))),
-    [places, filter, zoomedOut]
+  const keep = (s) => matchesFilter(s, filter) && matchesVibe(s, vibe);
+  const showingSaved = filter === SAVED;
+
+  // What's on the map: saved spots only, or featured spots + nearby places.
+  const mapSpots = useMemo(() => {
+    if (showingSaved) return saved.filter((s) => matchesVibe(s, vibe));
+    const featured = spots.filter(keep);
+    const nearby = zoomedOut ? [] : places.filter(keep);
+    return [...nearby, ...featured]; // featured last so their pins draw on top
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spots, places, saved, filter, vibe, zoomedOut]);
+
+  // The route list follows the same filters ("free + outdoors along my drive").
+  const routeSpots = useMemo(
+    () => (route ? route.spots.filter(keep).filter((s) => !showingSaved || isSaved(s)) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [route, filter, vibe, saved]
   );
 
   // Once spots load, zoom the map to fit all the pins.
@@ -119,7 +159,7 @@ export default function App() {
     mapRef.current.fitToCoordinates(
       spots.map((s) => ({ latitude: s.lat, longitude: s.lon })),
       {
-        edgePadding: { top: 140, right: 60, bottom: 220, left: 60 },
+        edgePadding: { top: 200, right: 60, bottom: 220, left: 60 },
         animated: false,
       }
     );
@@ -133,7 +173,7 @@ export default function App() {
       : spots.map((s) => ({ latitude: s.lat, longitude: s.lon }));
     if (points.length === 0) return;
     mapRef.current.fitToCoordinates(points, {
-      edgePadding: { top: 140, right: 60, bottom: route ? 340 : 220, left: 60 },
+      edgePadding: { top: 200, right: 60, bottom: route ? 340 : 220, left: 60 },
       animated: true,
     });
   }, [route]);
@@ -141,6 +181,11 @@ export default function App() {
   function pickFilter(f) {
     setFilter(f);
     setSelected(null); // close the card so it can't show a spot that's now hidden
+  }
+
+  function pickVibe(v) {
+    setVibe(v);
+    setSelected(null);
   }
 
   function goToMe() {
@@ -174,12 +219,10 @@ export default function App() {
         {route && (
           <Polyline coordinates={route.coordinates} strokeWidth={4} strokeColor="#2563eb" />
         )}
-        {(route ? route.spots : [...visiblePlaces, ...visibleSpots]).map((spot) => (
+        {(route ? routeSpots : mapSpots).map((spot) => (
           <Marker
             key={spot.id}
             coordinate={{ latitude: spot.lat, longitude: spot.lon }}
-            // Trending spots are pink; background places are a quieter blue-gray.
-            pinColor={spot.source ? "#64748b" : "#e11d48"}
             onPress={(e) => {
               e.stopPropagation(); // don't let the map's onPress close the card
               setSelected(spot);
@@ -188,36 +231,21 @@ export default function App() {
         ))}
       </MapView>
 
-      {/* Filter chips: All, Free, Eat, Drink, Do, See, Shop */}
-      <View style={styles.chipBar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {FILTERS.map((f) => (
-            <TouchableOpacity
-              key={f}
-              onPress={() => pickFilter(f)}
-              style={[styles.chip, filter === f && styles.chipActive]}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  filter === f && styles.chipTextActive,
-                ]}
-              >
-                {f}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
+      {/* Row 1: what's the vibe?  Row 2: Saved, Free, Eat, Drink, Do, See, Shop */}
+      <ChipRow top={TOP} options={VIBE_NAMES} value={vibe} onPick={pickVibe} />
+      <ChipRow top={TOP + ROW} options={FILTERS} value={filter} onPick={pickFilter} />
 
-      {(loading || error || (zoomedOut && !route)) && (
+      {(loading || error || (zoomedOut && !route && !showingSaved) ||
+        (showingSaved && saved.length === 0)) && (
         <View style={styles.banner}>
           <Text style={styles.bannerText}>
             {loading
               ? "Loading spots..."
               : error
                 ? `Couldn't load spots: ${error}`
-                : "Zoom in to see parks, museums & more"}
+                : showingSaved
+                  ? "Tap ♡ on any spot to save it here"
+                  : "Zoom in to see parks, museums & more"}
           </Text>
         </View>
       )}
@@ -242,7 +270,7 @@ export default function App() {
 
       {/* Route-based discovery */}
       <TouchableOpacity
-        style={[styles.addBtn, { top: Platform.OS === "ios" ? 204 : 184 }]}
+        style={[styles.addBtn, { top: TOP + 2 * ROW + 100 }]}
         onPress={() => setShowRoute(true)}
       >
         <Text style={styles.locateText}>Route</Text>
@@ -260,7 +288,9 @@ export default function App() {
       />
       {route && (
         <RouteResults
-          route={route}
+          route={{ ...route, spots: routeSpots }}
+          isSaved={isSaved}
+          onToggleSave={toggleSaved}
           selected={selected}
           onSelect={setSelected}
           onClear={() => {
@@ -273,7 +303,10 @@ export default function App() {
       {/* Detail card for the tapped spot */}
       {selected && !route && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>{selected.name}</Text>
+          <View style={styles.cardHead}>
+            <Text style={styles.cardTitle}>{selected.name}</Text>
+            <SaveButton saved={isSaved(selected)} onPress={() => toggleSaved(selected)} />
+          </View>
           <Text style={styles.cardMeta}>
             {[selected.category, selected.price, selected.neighborhood]
               .filter(Boolean)
@@ -284,6 +317,7 @@ export default function App() {
           </Text>
           {selected.whyViral && <Text style={styles.cardWhy}>{selected.whyViral}</Text>}
           <Text style={styles.cardAddress}>{selected.address}</Text>
+          <SpotActions spot={selected} />
         </View>
       )}
     </View>
@@ -294,7 +328,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   chipBar: {
     position: "absolute",
-    top: Platform.OS === "ios" ? 60 : 40,
     left: 0,
     right: 0,
     paddingHorizontal: 12,
@@ -316,7 +349,7 @@ const styles = StyleSheet.create({
   chipTextActive: { color: "white" },
   banner: {
     position: "absolute",
-    top: Platform.OS === "ios" ? 110 : 90,
+    top: TOP + 2 * ROW + 6,
     left: 16,
     backgroundColor: "white",
     paddingHorizontal: 14,
@@ -328,7 +361,7 @@ const styles = StyleSheet.create({
   locateBtn: {
     position: "absolute",
     right: 16,
-    top: Platform.OS === "ios" ? 110 : 90,
+    top: TOP + 2 * ROW + 6,
     backgroundColor: "white",
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -343,7 +376,7 @@ const styles = StyleSheet.create({
   addBtn: {
     position: "absolute",
     left: 16,
-    top: Platform.OS === "ios" ? 158 : 138,
+    top: TOP + 2 * ROW + 54,
     backgroundColor: "white",
     paddingHorizontal: 14,
     paddingVertical: 8,
@@ -377,8 +410,28 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.7)",
     paddingHorizontal: 4,
   },
-  cardTitle: { fontSize: 20, fontWeight: "700", color: "#111" },
+  cardHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  cardTitle: { fontSize: 20, fontWeight: "700", color: "#111", flex: 1, marginRight: 8 },
   cardMeta: { fontSize: 13, color: "#666", marginTop: 2, marginBottom: 8 },
   cardWhy: { fontSize: 14, color: "#222", lineHeight: 20 },
   cardAddress: { fontSize: 12, color: "#888", marginTop: 8 },
 });
+
+// One horizontally scrolling row of filter chips.
+function ChipRow({ top, options, value, onPick }) {
+  return (
+    <View style={[styles.chipBar, { top }]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        {options.map((o) => (
+          <TouchableOpacity
+            key={o}
+            onPress={() => onPick(o)}
+            style={[styles.chip, value === o && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, value === o && styles.chipTextActive]}>{o}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}

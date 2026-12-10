@@ -13,6 +13,7 @@ import {
 import { geocodeDestination, fetchRoute } from "./lib/directions";
 import { spotsNearRoute } from "./lib/route";
 import { fetchPlacesAlongRoute } from "./lib/spots";
+import SpotActions, { SaveButton } from "./SpotActions";
 
 // How close (in miles) a spot must be to the route to count as "along the way".
 const MAX_MILES = 0.5;
@@ -120,14 +121,14 @@ export default function RouteSearch({
 }
 
 // Panel at the bottom of the map listing the spots along the route.
-export function RouteResults({ route, selected, onSelect, onClear }) {
+export function RouteResults({ route, selected, onSelect, onClear, isSaved, onToggleSave }) {
   const n = route.spots.length;
   return (
     <View style={styles.results}>
       <View style={styles.resHeader}>
         <View style={{ flex: 1 }}>
           <Text style={styles.resTitle}>
-            {n === 0 ? "No spots along this route" : `${n} spot${n === 1 ? "" : "s"} along your route`}
+            {n === 0 ? "No matching spots along this route" : `${n} spot${n === 1 ? "" : "s"} along your route`}
           </Text>
           <Text style={styles.resMeta}>
             {route.distanceMiles.toFixed(1)} mi · {Math.round(route.durationMin)} min drive
@@ -142,13 +143,17 @@ export function RouteResults({ route, selected, onSelect, onClear }) {
           const open = selected && selected.id === s.id;
           return (
             <TouchableOpacity key={s.id} style={styles.row} onPress={() => onSelect(s)}>
-              <Text style={styles.rowName}>{s.name}</Text>
+              <View style={styles.rowHead}>
+                <Text style={styles.rowName}>{s.name}</Text>
+                {open && <SaveButton saved={isSaved(s)} onPress={() => onToggleSave(s)} />}
+              </View>
               <Text style={styles.rowMeta}>
                 {[s.category, s.price, s.neighborhood].filter(Boolean).join(" · ")} ·{" "}
                 {s.routeDistance.toFixed(2)} mi off route
               </Text>
               {open && s.whyViral && <Text style={styles.rowWhy}>{s.whyViral}</Text>}
               {open && <Text style={styles.rowAddr}>{s.address}</Text>}
+              {open && <SpotActions spot={s} />}
             </TouchableOpacity>
           );
         })}
@@ -200,7 +205,8 @@ const styles = StyleSheet.create({
   resMeta: { fontSize: 13, color: "#666", marginTop: 2 },
   clear: { fontSize: 15, fontWeight: "600", color: "#2563eb", padding: 6 },
   row: { paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#ddd" },
-  rowName: { fontSize: 16, fontWeight: "600", color: "#111" },
+  rowHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  rowName: { fontSize: 16, fontWeight: "600", color: "#111", flex: 1 },
   rowMeta: { fontSize: 12, color: "#666", marginTop: 2 },
   rowWhy: { fontSize: 14, color: "#222", marginTop: 6, lineHeight: 19 },
   rowAddr: { fontSize: 12, color: "#888", marginTop: 4 },
