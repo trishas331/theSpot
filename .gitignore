@@ -44,3 +44,6 @@ yarn-error.*
 
 # big generated data (rebuild with scripts/overture_dmv.py)
 supabase/overture_dmv.csv
+
+# link importer working files (may hold personal saved posts)
+import/
