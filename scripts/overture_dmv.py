@@ -1,5 +1,5 @@
 """Pick places people go out to (things to do, food & drink, shopping, self-care)
-in the DMV, Baltimore and Delaware from Overture Maps and write a CSV for Supabase
+in the DMV, Baltimore, Delaware and New York from Overture Maps and write a CSV for Supabase
 (Table Editor -> spots -> Import data from CSV).
 
 Left out on purpose: offices, services, health care, schools, churches, car
@@ -63,6 +63,11 @@ KEEP = {
     # Food (every "..._restaurant" category is added below, except fast food)
     "restaurant": ("Restaurant", "Eat", None), "diner": ("Restaurant", "Eat", "$"),
     "gastropub": ("Restaurant", "Eat", "$$"), "delicatessen": ("Restaurant", "Eat", "$"),
+    "salad_bar": ("Restaurant", "Eat", "$"), "tapas_bar": ("Restaurant", "Eat", "$$"),
+    "soul_food": ("Restaurant", "Eat", "$$"), "pancake_house": ("Restaurant", "Eat", "$"),
+    "bistro": ("Restaurant", "Eat", "$$"), "frozen_yogurt_shop": ("Dessert", "Eat", "$"),
+    "gelato_shop": ("Dessert", "Eat", "$"), "gay_bar": ("Bar", "Drink", "$$"),
+    "hotel_bar": ("Bar", "Drink", "$$"),
     "sandwich_shop": ("Restaurant", "Eat", "$"), "bagel_shop": ("Bakery", "Eat", "$"),
     "steakhouse": ("Restaurant", "Eat", "$$$"), "food_court": ("Restaurant", "Eat", "$"),
     "food_truck_stand": ("Food truck", "Eat", "$"), "food_truck": ("Food truck", "Eat", "$"),
@@ -120,8 +125,27 @@ KEEP = {
     "eyelash_service": ("Beauty", "Self-care", "$$"), "skin_care_and_makeup": ("Beauty", "Self-care", "$$"),
     "tanning_salon": ("Beauty", "Self-care", "$$"), "tattoo_and_piercing": ("Tattoo", "Self-care", "$$"),
 }
-# Every sit-down restaurant category (thai_restaurant, sushi_restaurant...), but not fast food.
-SKIP_RESTAURANTS = {"fast_food_restaurant"}
+# Every kind of food or drink place is kept: every *_restaurant category
+# (thai_restaurant, fast_food_restaurant...) plus anything Overture files under
+# these broad groups (delis, food stands, juice bars, tiki bars...).
+FOOD_GROUPS = {
+    "restaurant": ("Restaurant", "Eat", None), "casual_eatery": ("Restaurant", "Eat", "$"),
+    "cafe": ("Cafe", "Eat", "$"), "coffee_shop": ("Cafe", "Eat", "$"),
+    "smoothie_juice_bar": ("Cafe", "Eat", "$"), "dessert_shop": ("Dessert", "Eat", "$"),
+    "bakery": ("Bakery", "Eat", "$"), "bar": ("Bar", "Drink", None),
+    "lounge": ("Bar", "Drink", "$$"),
+}
+# Food shops worth a trip (not everyday grocery stores).
+KEEP.update({
+    "fast_food_restaurant": ("Fast food", "Eat", "$"),
+    "cheese_shop": ("Food shop", "Shop", None), "custom_cakes_shop": ("Dessert", "Eat", "$$"),
+    "pasta_store": ("Food shop", "Shop", None), "olive_oil_store": ("Food shop", "Shop", None),
+    "seafood_market": ("Food shop", "Shop", None), "fishmonger": ("Food shop", "Shop", None),
+    "butcher_shop": ("Food shop", "Shop", None), "honey_farm_shop": ("Food shop", "Shop", None),
+    "pick_your_own_farm": ("Farm", "Do", "$"), "food_tour": ("Food tour", "Do", "$$"),
+})
+# In those groups but not somewhere you'd go to eat or drink.
+SKIP_FOOD = {"airport_lounge", "internet_cafe", "food_and_drink"}
 
 # historic_site is huge and includes roadside markers, so demand higher confidence.
 MIN_CONF = 0.6
@@ -137,9 +161,13 @@ def main(src, out):
     con.executemany("insert into keep values (?,?,?,?)",
                     [(k, *v) for k, v in KEEP.items()])
     cats = [r[0] for r in con.execute(f"select distinct cat from {data} where cat like '%_restaurant'").fetchall()]
-    con.executemany("insert into keep values (?,?,?,?)",
-                    [(c, "Restaurant", "Eat", None) for c in cats
-                     if c not in KEEP and c not in SKIP_RESTAURANTS])
+    extra = {c: ("Restaurant", "Eat", None) for c in cats if c not in KEEP}
+    groups = ", ".join("'" + g + "'" for g in FOOD_GROUPS)
+    for cat, basic in con.execute(
+            f"select distinct cat, basic from {data} where basic in ({groups}) and cat is not null").fetchall():
+        if cat not in KEEP and cat not in extra and cat not in SKIP_FOOD:
+            extra[cat] = FOOD_GROUPS[basic]
+    con.executemany("insert into keep values (?,?,?,?)", [(c, *v) for c, v in extra.items()])
     con.execute(f"""
     create temp table picked as
     select d.name, k.label as category, coalesce(d.city, '') as neighborhood,

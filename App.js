@@ -27,6 +27,7 @@ import {
 } from "./lib/spots";
 import { VIBE_NAMES, matchesVibe } from "./lib/vibes";
 import { useSaved } from "./lib/saved";
+import { REGIONS, DEFAULT_REGION, homeView, regionAt } from "./lib/regions";
 import { useAuth } from "./lib/auth";
 import { acceptInvite, fetchForYou, fetchFriendsSaves } from "./lib/social";
 import Account from "./components/Account";
@@ -41,14 +42,11 @@ import RouteSearch, { RouteResults } from "./components/RoutePanel";
 const TOP = Platform.OS === "ios" ? 56 : 16;
 const ROW = 48;
 
-// Where the map opens: the Clarendon / Courthouse / Ballston corridor,
-// where the seed data is densest.
-const INITIAL_REGION = {
-  latitude: 38.8875,
-  longitude: -77.0935,
-  latitudeDelta: 0.06,
-  longitudeDelta: 0.06,
-};
+// Where the map opens (the DC area unless your location says otherwise).
+const INITIAL_REGION = homeView(DEFAULT_REGION);
+
+// Is a spot inside one of the areas theSpot covers?
+const spotIn = (area) => (s) => regionAt({ latitude: s.lat, longitude: s.lon })?.key === area.key;
 
 // Straight-line distance between two lat/lon points, in miles (haversine formula).
 function distanceMiles(lat1, lon1, lat2, lon2) {
@@ -172,6 +170,18 @@ export default function App() {
     () => Platform.OS === "web" && new URLSearchParams(window.location.search).has("terms")
   );
   const [route, setRoute] = useState(null); // active route, or null
+  const [area, setArea] = useState(DEFAULT_REGION); // DC area or New York
+  const [showAreas, setShowAreas] = useState(false);
+  const pickedArea = useRef(false); // true once the person picks an area themselves
+
+  function pickArea(a) {
+    pickedArea.current = true;
+    setShowAreas(false);
+    setSelected(null);
+    setRoute(null);
+    setArea(a);
+    track("filter", { detail: "area:" + a.key });
+  }
 
   // Count one "app open" per visit (anonymous).
   useEffect(() => {
@@ -219,6 +229,11 @@ export default function App() {
     fetchSpotById(id)
       .then((spot) => {
         if (!spot) return;
+        const a = regionAt({ latitude: spot.lat, longitude: spot.lon });
+        if (a) {
+          pickedArea.current = true;
+          setArea(a);
+        }
         setSelected(spot);
         setTimeout(() => {
           mapRef.current?.animateToRegion(
@@ -232,7 +247,13 @@ export default function App() {
 
   // Ask for location once when the app opens; Route asks again if this didn't work.
   useEffect(() => {
-    getLocation().then((loc) => loc && setUserLoc(loc));
+    getLocation().then((loc) => {
+      if (!loc) return;
+      setUserLoc(loc);
+      // Open on the area you're in (New York or DC), unless you already picked one.
+      const here = regionAt(loc);
+      if (here && !pickedArea.current) setArea(here);
+    });
   }, []);
 
   async function locateUser() {
@@ -302,27 +323,28 @@ export default function App() {
     [route, filter, vibe, saved, trendCounts]
   );
 
-  // Once spots load, zoom the map to fit all the pins.
+  // Show the whole area: fit the map to its featured pins (or its home view
+  // if it has none yet). Runs when spots load, the area changes, or a route is cleared.
   useEffect(() => {
-    if (!mapRef.current || spots.length === 0) return;
-    mapRef.current.fitToCoordinates(
-      spots.map((s) => ({ latitude: s.lat, longitude: s.lon })),
-      {
-        edgePadding: { top: 200, right: 60, bottom: 220, left: 60 },
-        animated: false,
-      }
-    );
-  }, [spots]);
-
-  // Zoom to the route when one is set; zoom back out to all spots when cleared.
-  useEffect(() => {
-    if (!mapRef.current) return;
-    const points = route
-      ? route.coordinates
-      : spots.map((s) => ({ latitude: s.lat, longitude: s.lon }));
-    if (points.length === 0) return;
+    if (!mapRef.current || route) return;
+    const points = spots
+      .filter(spotIn(area))
+      .map((s) => ({ latitude: s.lat, longitude: s.lon }));
+    if (points.length < 2) {
+      mapRef.current.animateToRegion(homeView(area), 600);
+      return;
+    }
     mapRef.current.fitToCoordinates(points, {
-      edgePadding: { top: 200, right: 60, bottom: route ? 340 : 220, left: 60 },
+      edgePadding: { top: 200, right: 60, bottom: 220, left: 60 },
+      animated: true,
+    });
+  }, [spots, area, route]);
+
+  // Zoom to the route when one is set.
+  useEffect(() => {
+    if (!mapRef.current || !route) return;
+    mapRef.current.fitToCoordinates(route.coordinates, {
+      edgePadding: { top: 200, right: 60, bottom: 340, left: 60 },
       animated: true,
     });
   }, [route]);
@@ -385,11 +407,16 @@ export default function App() {
 
       {/* Top bar: logo and account */}
       <View style={[styles.topBar, { top: TOP }]} pointerEvents="box-none">
-        <View style={styles.logo}>
+        <TouchableOpacity
+          style={styles.logo}
+          onPress={() => setShowAreas((v) => !v)}
+          accessibilityLabel="Change area"
+        >
           <Text style={styles.logoText}>
             <Text style={styles.logoPin}>●</Text> theSpot
+            <Text style={styles.logoArea}>  {area.short} ▾</Text>
           </Text>
-        </View>
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.avatar, !auth.profile && styles.avatarOut]}
           onPress={() => setShowAccount(true)}
@@ -400,6 +427,22 @@ export default function App() {
           </Text>
         </TouchableOpacity>
       </View>
+
+      {showAreas && (
+        <View style={[styles.vibeMenu, styles.areaMenu, { top: TOP + ROW }]}>
+          <Text style={styles.vibeTitle}>Where are you exploring?</Text>
+          {REGIONS.map((a) => (
+            <TouchableOpacity
+              key={a.key}
+              onPress={() => pickArea(a)}
+              style={[styles.areaRow, area.key === a.key && styles.areaRowActive]}
+            >
+              <Text style={styles.areaName}>{a.name}</Text>
+              <Text style={styles.areaCovers}>{a.covers}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {/* One row of filters; the vibes live behind the first chip */}
       <View style={[styles.chipBar, { top: TOP + ROW }]}>
@@ -504,6 +547,7 @@ export default function App() {
         spots={spots}
         filter={filter}
         vibe={vibe}
+        area={area}
         onRoute={(r) => {
           track("route", { detail: `${r.spots.length} spots` });
           setSelected(null);
@@ -621,6 +665,12 @@ const styles = StyleSheet.create({
   },
   logoText: { fontSize: 17, fontWeight: "800", color: "#111", letterSpacing: -0.3 },
   logoPin: { color: "#e11d48" },
+  logoArea: { fontSize: 14, fontWeight: "600", color: "#6b7280" },
+  areaMenu: { zIndex: 20, elevation: 8 },
+  areaRow: { paddingVertical: 10, paddingHorizontal: 10, borderRadius: 12, marginTop: 4 },
+  areaRowActive: { backgroundColor: "#fff1f2" },
+  areaName: { fontSize: 16, fontWeight: "700", color: "#111" },
+  areaCovers: { fontSize: 13, color: "#6b7280", marginTop: 2 },
   avatar: {
     width: 40,
     height: 40,

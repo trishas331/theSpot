@@ -28,6 +28,9 @@ const IDEAS = [
   "Date night in Arlington: dinner plus something to do after.",
   "Staying near Baltimore for the weekend: food, the harbor and cheap things to do.",
   "Driving down from NJ, stopping in Delaware on the way: what should we do?",
+  "Saturday in the Lower East Side and Greenwich Village: food, vintage shops and a comedy show.",
+  "Cheap day in Brooklyn with friends: Williamsburg, DUMBO and good pizza.",
+  "Visiting Jersey City and Hoboken: waterfront views, brunch and something fun at night.",
 ];
 
 // Friendly messages for when the planner can't answer.

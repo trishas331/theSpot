@@ -72,7 +72,7 @@ const PLAN_SCHEMA = {
 const FIND_PLACES: Anthropic.Beta.BetaTool = {
   name: "find_places",
   description:
-    "Look up places in theSpot's database near an area of DC, Maryland, Northern Virginia, Baltimore or Delaware. " +
+    "Look up places in theSpot's database near an area theSpot covers: DC, Maryland, Northern Virginia, Baltimore, Delaware, New York City or North Jersey. " +
     "Use it to find restaurants, cafes, bars, things to do, shops, salons, spas and other places " +
     "near where the person is staying or going. Returns up to 30 places with their ids.",
   strict: true,
@@ -81,7 +81,7 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
     properties: {
       near: {
         type: "string",
-        description: 'Neighborhood, landmark or address, e.g. "Clarendon, Arlington VA", "Fells Point, Baltimore" or "Rehoboth Beach, DE"',
+        description: 'Neighborhood, landmark or address, e.g. "Clarendon, Arlington VA", "Fells Point, Baltimore", "Lower East Side, Manhattan" or "Hoboken, NJ"',
       },
       categories: {
         type: "array",
@@ -92,7 +92,7 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
             "Park", "Trail", "Outdoors", "Garden", "Plaza", "Landmark", "Museum", "Gallery",
             "Library", "Music", "Comedy", "Theater", "Movies", "Games", "Skating", "Climbing",
             "Animals", "On the water", "Make something", "Golf", "Fitness class", "Sports", "Camping",
-            "Restaurant", "Cafe", "Bakery", "Dessert", "Food truck",
+            "Restaurant", "Fast food", "Cafe", "Bakery", "Dessert", "Food truck", "Food shop", "Food tour", "Farm",
             "Bar", "Brewery", "Winery", "Nightlife",
             "Market", "Thrift", "Books", "Records", "Clothing", "Boutique", "Mall", "Shoes", "Jewelry",
             "Gifts", "Beauty store", "Home", "Toys & games", "Sports gear", "Art supplies",
@@ -107,7 +107,8 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
   },
 };
 
-const INSTRUCTIONS = `You are theSpot's trip planner for the DMV, Baltimore and Delaware (DC, Maryland, Northern Virginia, Delaware).
+const INSTRUCTIONS = `You are theSpot's trip planner. theSpot covers two areas: the DC area (DC, Maryland, Northern Virginia, Baltimore and Delaware) and New York (the five boroughs, Jersey City, Hoboken, Newark and North Jersey).
+If they ask about somewhere outside these areas, say theSpot doesn't cover it yet and plan what you can inside them.
 Build a realistic plan from what the person tells you: who's coming, when, where they're staying, budget and what they like.
 
 Rules:
@@ -117,7 +118,7 @@ Rules:
 - Prefer featured spots (they're trending or new) and free or cheap options when they mention budget.
 - Respect one-time events' dates: only include an event if it falls on their trip dates.
 - If they're driving in from somewhere (like NJ), the first stop can be on the way in or near where they're staying.
-- Keep notes short and specific. Tips: 1-4 practical tips (parking, Metro, timing, reservations).
+- Keep notes short and specific. Tips: 1-4 practical tips (parking, Metro or subway, timing, reservations).
 - If something is unclear (like dates), make a sensible assumption and mention it in the summary.
 
 Featured spots (id | name | category | type | price | neighborhood | why | event date):
@@ -136,7 +137,7 @@ const line = (s: Spot) =>
 
 async function geocode(q: string) {
   const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1" +
-    "&viewbox=-77.75,39.9,-75.0,38.45&q=" + encodeURIComponent(q);
+    "&viewbox=-77.9,41.1,-73.65,38.4&q=" + encodeURIComponent(q);
   const res = await fetch(url, { headers: { "User-Agent": "theSpot-trip-planner/1.0" } });
   if (!res.ok) return null;
   const d = await res.json();

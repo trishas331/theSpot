@@ -13,6 +13,7 @@ import {
 import { geocodeDestination, fetchRoute } from "../lib/directions";
 import { spotsNearRoute } from "../lib/route";
 import { fetchPlacesAlongRoute } from "../lib/spots";
+import { regionAt, DEFAULT_REGION } from "../lib/regions";
 import SpotActions, { SaveButton } from "./SpotActions";
 
 // How close (in miles) a spot must be to the route to count as "along the way".
@@ -20,9 +21,6 @@ const MAX_MILES = 0.5;
 // Most background places (parks, museums...) to list along one route.
 const MAX_PLACES = 30;
 
-// Rough box around DC, Maryland, Northern Virginia, Baltimore and Delaware.
-const inDMV = (p) =>
-  p.latitude > 38.4 && p.latitude < 39.95 && p.longitude > -77.9 && p.longitude < -74.95;
 
 // Screen where the user types a destination.
 export default function RouteSearch({
@@ -33,6 +31,7 @@ export default function RouteSearch({
   spots,
   filter,
   vibe,
+  area,
   onRoute,
 }) {
   const [dest, setDest] = useState("");
@@ -54,11 +53,13 @@ export default function RouteSearch({
         setMessage("Turn on location access so we can start the route from where you are.");
         return;
       }
-      // Try the text as typed; if that lands outside the DMV (or nowhere),
-      // try again assuming Arlington, so "Ballston Quarter" doesn't end up in another state.
+      // Try the text as typed; if that lands outside the areas we cover (or nowhere),
+      // try again in the area you're in, so "Ballston Quarter" or "Katz's" doesn't
+      // end up in another state.
       let to = await geocodeDestination(text);
-      if ((!to || !inDMV(to)) && !text.includes(",")) {
-        to = (await geocodeDestination(text + ", Arlington, VA")) || to;
+      if ((!to || !regionAt(to)) && !text.includes(",")) {
+        const home = regionAt(from) || area || DEFAULT_REGION;
+        to = (await geocodeDestination(text + home.town)) || to;
       }
       if (!to) {
         setMessage("Couldn't find that place. Try a full street address.");

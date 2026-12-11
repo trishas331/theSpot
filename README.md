@@ -2,7 +2,7 @@
 
 **Live: https://thespot-tau.vercel.app**
 
-A React Native + Expo app (phone and web) for finding what's worth going to in DC, Maryland, Northern Virginia, Baltimore and Delaware: trending spots, free and cheap things to do, stops along your route, and an AI trip planner. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 83,000 places from Overture Maps: restaurants, cafes, bars, things to do, shops, salons and spas.
+A React Native + Expo app (phone and web) for finding what's worth going to in two areas, the DC area (DC, Maryland, Northern Virginia, Baltimore, Delaware) and New York (the five boroughs, Jersey City, Hoboken, Newark, North Jersey): trending spots, free and cheap things to do, stops along your route, and an AI trip planner. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 245,000 places from Overture Maps: every kind of restaurant and food spot, cafes, bars, things to do, shops, salons and spas.
 
 <p>
   <img src="docs/screenshots/map.png" width="250" />
@@ -10,7 +10,7 @@ A React Native + Expo app (phone and web) for finding what's worth going to in D
 </p>
 
 ## Features
-- Featured and trending spots across DC, Maryland, Northern Virginia, Baltimore and Delaware, plus nearby places that load as you zoom in
+- Featured and trending spots in the DC area and New York (switch areas from the logo), plus nearby places that load as you zoom in
 - ✨ AI trip planner (Claude): describe your trip, get a day-by-day plan built only from real theSpot places
 - AI checker for suggested spots: flags spam, duplicates and places it can't find; nothing goes live until approved
 - Terms & Privacy page (in the app, or `?terms` on the website)
@@ -30,7 +30,7 @@ A React Native + Expo app (phone and web) for finding what's worth going to in D
 | `components/` | Screens and buttons: trip planner, route search, add a spot, spot buttons, terms, map |
 | `lib/` | Helpers: loading spots, saves, vibes, directions, usage stats |
 | `supabase/` | Database setup SQL (run in Supabase's SQL Editor) and the AI functions in `supabase/functions/` |
-| `supabase/imports/` | One-time data imports (news spots, Baltimore + Delaware) |
+| `supabase/imports/` | One-time data imports (news spots, Baltimore + Delaware, New York) |
 | `supabase/stats.sql`, `supabase/review_queue.sql` | Saved queries: usage stats, and the review list for suggested spots |
 | `scripts/` | Python tools for importing map data and news spots |
 | `public/` | Website icons, link-preview image and page settings |

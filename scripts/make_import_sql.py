@@ -9,7 +9,7 @@ captions, one object per place:
    optional: "lat"/"lon" (skip the map lookup), "address",
              "starts_at"/"ends_at" (ISO time, for one-time events)}
 
-Each place is looked up on the map (OpenStreetMap). Places outside the DMV or
+Each place is looked up on the map (OpenStreetMap). Places outside the areas or
 not found are listed so they can be fixed by hand, and left out of the SQL.
 
 Output: SQL that adds the places as featured spots (skips names already there).
@@ -24,8 +24,10 @@ import urllib.parse
 src = sys.argv[1] if len(sys.argv) > 1 else "import/places.json"
 out = sys.argv[2] if len(sys.argv) > 2 else "supabase/imports/import.sql"
 
-S, N, W, E = 38.4, 39.95, -77.9, -74.95  # DMV + Baltimore + Delaware box
-VIEWBOX = "-77.75,39.9,-75.0,38.45"
+# The areas theSpot covers (same boxes as lib/regions.js): (S, N, W, E)
+AREAS = [(38.4, 39.95, -77.9, -74.95),   # DC area + Baltimore + Delaware
+         (40.45, 41.1, -74.5, -73.65)]   # New York City + North Jersey
+VIEWBOX = "-77.9,41.1,-73.65,38.4"  # search results prefer this box (spans both)
 
 
 def geocode(q):
@@ -58,8 +60,8 @@ for p in places:
             problems.append(f"NOT FOUND   {p['name']}  (searched: {p['search']})")
             continue
         lat, lon, found = float(g["lat"]), float(g["lon"]), g["display_name"]
-    if not (S <= lat <= N and W <= lon <= E):
-        problems.append(f"OUTSIDE DMV {p['name']}  -> {found[:70]}")
+    if not any(S <= lat <= N and W <= lon <= E for S, N, W, E in AREAS):
+        problems.append(f"OUTSIDE     {p['name']}  -> {found[:70]}")
         continue
     addr = p.get("address") or ", ".join(found.split(", ")[:3])
     print("OK  ", p["name"], "->", found[:70])
