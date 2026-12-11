@@ -123,7 +123,7 @@ const MapView = forwardRef(function MapView(
       style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}
     >
       <TileLayer
-        attribution="&copy; OpenStreetMap contributors · Places: Overture Maps Foundation"
+        attribution="Anonymous usage stats, no accounts · &copy; OpenStreetMap contributors · Places: Overture Maps Foundation"
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <ZoomControl position="bottomright" />

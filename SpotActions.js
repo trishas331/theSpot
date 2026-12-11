@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Linking, Platform, Share } from "react-native";
+import { track } from "./lib/track";
 
 export const SITE_URL = "https://thespot-tau.vercel.app";
 
@@ -12,12 +13,14 @@ export default function SpotActions({ spot }) {
   const [note, setNote] = useState(null);
 
   function directions() {
+    track("directions", { spotId: spot.id });
     Linking.openURL(
       `https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lon}`
     );
   }
 
   async function share() {
+    track("share", { spotId: spot.id });
     const url = spotLink(spot);
     const message = spot.whyViral
       ? `${spot.name}: ${spot.whyViral}`
@@ -46,7 +49,10 @@ export default function SpotActions({ spot }) {
         <Button label="Directions" onPress={directions} />
         <Button label="Share" onPress={share} />
         {link && (
-          <Button label={isPost ? "See post" : isArticle ? "Read article" : "Website"} onPress={() => Linking.openURL(link)} />
+          <Button label={isPost ? "See post" : isArticle ? "Read article" : "Website"} onPress={() => {
+              track("website", { spotId: spot.id });
+              Linking.openURL(link);
+            }} />
         )}
       </View>
       {note && <Text style={styles.note}>{note}</Text>}

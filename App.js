@@ -26,6 +26,8 @@ import {
 import { VIBE_NAMES, matchesVibe } from "./lib/vibes";
 import { useSaved } from "./lib/saved";
 import SpotActions, { SaveButton } from "./SpotActions";
+import PlanTrip from "./PlanTrip";
+import { track } from "./lib/track";
 import SubmitSpot from "./SubmitSpot";
 import RouteSearch, { RouteResults } from "./RoutePanel";
 
@@ -108,7 +110,13 @@ export default function App() {
   const [error, setError] = useState(null);
   const [showSubmit, setShowSubmit] = useState(false);
   const [showRoute, setShowRoute] = useState(false);
+  const [showPlan, setShowPlan] = useState(false);
   const [route, setRoute] = useState(null); // active route, or null
+
+  // Count one "app open" per visit (anonymous).
+  useEffect(() => {
+    track("app_open", { detail: Platform.OS });
+  }, []);
 
   // Load the featured spots once, when the app opens.
   useEffect(() => {
@@ -220,11 +228,13 @@ export default function App() {
 
   function pickFilter(f) {
     setFilter(f);
+    track("filter", { detail: f });
     setSelected(null); // close the card so it can't show a spot that's now hidden
   }
 
   function pickVibe(v) {
     setVibe(v);
+    track("vibe", { detail: v });
     setSelected(null);
   }
 
@@ -266,6 +276,7 @@ export default function App() {
             onPress={(e) => {
               e.stopPropagation(); // don't let the map's onPress close the card
               setSelected(spot);
+              track("spot_open", { spotId: spot.id, detail: "map" });
             }}
           />
         ))}
@@ -295,7 +306,9 @@ export default function App() {
 
       {/* Credit for the background place data (required by its license). */}
       {Platform.OS !== "web" && (
-        <Text style={styles.credit}>Places: Overture Maps Foundation · OpenStreetMap</Text>
+        <Text style={styles.credit}>
+          Anonymous usage stats, no accounts · Places: Overture Maps Foundation · OpenStreetMap
+        </Text>
       )}
 
       {/* Jump to my location */}
@@ -306,7 +319,13 @@ export default function App() {
       )}
 
       {/* Suggest a spot */}
-      <TouchableOpacity style={styles.addBtn} onPress={() => setShowSubmit(true)}>
+      <TouchableOpacity
+        style={styles.addBtn}
+        onPress={() => {
+          setShowSubmit(true);
+          track("submit_open");
+        }}
+      >
         <Text style={styles.locateText}>+ Add a spot</Text>
       </TouchableOpacity>
       <SubmitSpot visible={showSubmit} onClose={() => setShowSubmit(false)} />
@@ -325,6 +344,7 @@ export default function App() {
         requestLocation={locateUser}
         spots={spots}
         onRoute={(r) => {
+          track("route", { detail: `${r.spots.length} spots` });
           setSelected(null);
           setRoute(r);
         }}
@@ -335,13 +355,35 @@ export default function App() {
           isSaved={isSaved}
           onToggleSave={toggleSaved}
           selected={selected}
-          onSelect={setSelected}
+          onSelect={(s) => {
+            setSelected(s);
+            track("spot_open", { spotId: s.id, detail: "route" });
+          }}
           onClear={() => {
             setRoute(null);
             setSelected(null);
           }}
         />
       )}
+
+      {/* AI trip planner */}
+      {!selected && !route && (
+        <TouchableOpacity style={styles.planBtn} onPress={() => setShowPlan(true)}>
+          <Text style={styles.planText}>✨ Plan my trip</Text>
+        </TouchableOpacity>
+      )}
+      <PlanTrip
+        visible={showPlan}
+        onClose={() => setShowPlan(false)}
+        onPickSpot={(spot) => {
+          setSelected(spot);
+          track("spot_open", { spotId: spot.id, detail: "plan" });
+          mapRef.current?.animateToRegion(
+            { latitude: spot.lat, longitude: spot.lon, latitudeDelta: 0.02, longitudeDelta: 0.02 },
+            600
+          );
+        }}
+      />
 
       {/* Detail card for the tapped spot */}
       {selected && !route && (
@@ -456,6 +498,21 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
   },
+  planBtn: {
+    position: "absolute",
+    alignSelf: "center",
+    bottom: 40,
+    backgroundColor: "#e11d48",
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    borderRadius: 28,
+    elevation: 6,
+    shadowColor: "#000",
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  planText: { color: "white", fontSize: 16, fontWeight: "700" },
   credit: {
     position: "absolute",
     left: 8,
