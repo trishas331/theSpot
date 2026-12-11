@@ -5,8 +5,8 @@
 A React Native + Expo app (phone and web) for finding what's worth going to in DC, Maryland, Northern Virginia, Baltimore and Delaware: trending spots, free and cheap things to do, stops along your route, and an AI trip planner. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 12,000 parks, museums, trails and other places from Overture Maps.
 
 <p>
-  <img src="screenshots/map.png" width="250" />
-  <img src="screenshots/card.png" width="250" />
+  <img src="docs/screenshots/map.png" width="250" />
+  <img src="docs/screenshots/card.png" width="250" />
 </p>
 
 ## Features
@@ -35,7 +35,7 @@ A React Native + Expo app (phone and web) for finding what's worth going to in D
 | `scripts/` | Python tools for importing map data and news spots |
 | `public/` | Website icons, link-preview image and page settings |
 | `assets/` | App icon and splash images |
-| `docs/` | Deployment notes |
+| `docs/` | Deployment notes and screenshots |
 
 ## Tech stack
 React Native, Expo (SDK 58), react-native-maps (phone) / Leaflet (web), expo-location, Supabase (Postgres + Edge Functions), Claude API (trip planner, spot checker), OSRM (routing), Vercel (website)

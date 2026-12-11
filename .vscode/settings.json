@@ -1,0 +1,21 @@
+{
+  // Keep the Explorer sidebar tidy.
+  // Hidden: folders made automatically (packages, build output, caches).
+  "files.exclude": {
+    "node_modules": true,
+    "dist": true,
+    ".expo": true,
+    "**/__pycache__": true,
+    "**/.DS_Store": true
+  },
+  // Settings files that must stay at the top level are tucked under one main file.
+  // Click the arrow next to package.json, App.js, README.md or .env.example to see them.
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": {
+    "package.json": "package-lock.json, app.json, eas.json, vercel.json, tsconfig.json, eslint.config.js, .gitignore",
+    "App.js": "index.js",
+    "README.md": "AGENTS.md, LICENSE",
+    ".env.example": ".env, .env.local"
+  }
+}
