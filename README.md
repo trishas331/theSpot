@@ -2,7 +2,7 @@
 
 **Live: https://thespot-tau.vercel.app**
 
-A React Native + Expo app (phone and web) for finding what's worth going to in DC, Maryland, Northern Virginia, Baltimore and Delaware: trending spots, free and cheap things to do, stops along your route, and an AI trip planner. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 12,000 parks, museums, trails and other places from Overture Maps.
+A React Native + Expo app (phone and web) for finding what's worth going to in DC, Maryland, Northern Virginia, Baltimore and Delaware: trending spots, free and cheap things to do, stops along your route, and an AI trip planner. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 83,000 places from Overture Maps: restaurants, cafes, bars, things to do, shops, salons and spas.
 
 <p>
   <img src="docs/screenshots/map.png" width="250" />

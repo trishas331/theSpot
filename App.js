@@ -107,6 +107,7 @@ export default function App() {
   const [places, setPlaces] = useState([]); // background places for the area on screen
   const [zoomedOut, setZoomedOut] = useState(false);
   const placesRequest = useRef(0);
+  const lastRegion = useRef(null); // where the map was when it last stopped moving
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showSubmit, setShowSubmit] = useState(false);
@@ -134,17 +135,27 @@ export default function App() {
   // When the map stops moving, load background places for that area
   // (only when zoomed in enough for them to be useful).
   async function onRegionChange(region) {
+    lastRegion.current = region;
     const tooFar = region.latitudeDelta > PLACES_MAX_DELTA;
     setZoomedOut(tooFar);
-    if (tooFar) return;
+    if (!tooFar) loadPlaces(region, filter, vibe);
+  }
+
+  const loadPlaces = useCallback(async (region, f, v) => {
     const req = ++placesRequest.current; // ignore answers to older requests
     try {
-      const found = await fetchPlacesInBox(regionToBox(region));
+      const found = await fetchPlacesInBox(regionToBox(region), { filter: f, vibe: v });
       if (req === placesRequest.current) setPlaces(found);
     } catch (e) {
       console.warn("Could not load places:", e?.message);
     }
-  }
+  }, []);
+
+  // A new filter or vibe reloads the places on screen to match it.
+  useEffect(() => {
+    const region = lastRegion.current;
+    if (region && region.latitudeDelta <= PLACES_MAX_DELTA) loadPlaces(region, filter, vibe);
+  }, [filter, vibe, loadPlaces]);
 
   // Shared links look like ...?spot=123: open that spot when the app starts (web).
   useEffect(() => {
@@ -354,6 +365,8 @@ export default function App() {
         userLoc={userLoc}
         requestLocation={locateUser}
         spots={spots}
+        filter={filter}
+        vibe={vibe}
         onRoute={(r) => {
           track("route", { detail: `${r.spots.length} spots` });
           setSelected(null);

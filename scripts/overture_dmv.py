@@ -1,8 +1,12 @@
-"""Pick fun / free / cheap places in the DMV from Overture Maps and write a CSV
-for Supabase (Table Editor -> spots -> Import data from CSV).
+"""Pick places people go out to (things to do, food & drink, shopping, self-care)
+in the DMV, Baltimore and Delaware from Overture Maps and write a CSV for Supabase
+(Table Editor -> spots -> Import data from CSV).
+
+Left out on purpose: offices, services, health care, schools, churches, car
+places, gas stations, banks, grocery/convenience stores and fast-food chains.
 
 Usage (needs the duckdb Python package):
-  python scripts/overture_dmv.py dmv_places.parquet supabase/overture_dmv.csv
+  python scripts/overture_dmv.py dmv_places.parquet,balt_places.parquet,de_places.parquet places.csv
 
 dmv_places.parquet is the DMV slice of Overture's places data, release 2026-11-18.0,
 bbox lon -77.75..-76.75, lat 38.55..39.35 (see the query at the bottom of this file).
@@ -54,7 +58,70 @@ KEEP = {
     "flea_market": ("Market", "Shop", "$"), "farmers_market": ("Market", "Shop", "$"),
     "public_market": ("Market", "Shop", "$"), "market": ("Market", "Shop", "$"),
     "night_market": ("Market", "Shop", "$"), "holiday_market": ("Market", "Shop", "$"),
+
+    # ---- Added Dec 2026: everything people go out to do, not only free/cheap ----
+    # Food (every "..._restaurant" category is added below, except fast food)
+    "restaurant": ("Restaurant", "Eat", None), "diner": ("Restaurant", "Eat", "$"),
+    "gastropub": ("Restaurant", "Eat", "$$"), "delicatessen": ("Restaurant", "Eat", "$"),
+    "sandwich_shop": ("Restaurant", "Eat", "$"), "bagel_shop": ("Bakery", "Eat", "$"),
+    "steakhouse": ("Restaurant", "Eat", "$$$"), "food_court": ("Restaurant", "Eat", "$"),
+    "food_truck_stand": ("Food truck", "Eat", "$"), "food_truck": ("Food truck", "Eat", "$"),
+    "coffee_shop": ("Cafe", "Eat", "$"), "cafe": ("Cafe", "Eat", "$"), "tea_room": ("Cafe", "Eat", "$"),
+    "coffee_roastery": ("Cafe", "Eat", "$"), "bubble_tea_shop": ("Cafe", "Eat", "$"),
+    "smoothie_juice_bar": ("Cafe", "Eat", "$"),
+    "bakery": ("Bakery", "Eat", "$"), "donut_shop": ("Bakery", "Eat", "$"),
+    "cupcake_shop": ("Bakery", "Eat", "$"), "patisserie_cake_shop": ("Bakery", "Eat", "$"),
+    "ice_cream_shop": ("Dessert", "Eat", "$"), "dessert_shop": ("Dessert", "Eat", "$"),
+    "frozen_yoghurt_shop": ("Dessert", "Eat", "$"), "candy_store": ("Dessert", "Eat", "$"),
+    "chocolatier": ("Dessert", "Eat", "$"), "gelato": ("Dessert", "Eat", "$"),
+    # Drinks & nightlife
+    "bar": ("Bar", "Drink", None), "pub": ("Bar", "Drink", "$"), "sports_bar": ("Bar", "Drink", "$"),
+    "cocktail_bar": ("Bar", "Drink", "$$"), "wine_bar": ("Bar", "Drink", "$$"), "lounge": ("Bar", "Drink", "$$"),
+    "hookah_bar": ("Bar", "Drink", "$$"), "beer_bar": ("Bar", "Drink", "$"), "dive_bar": ("Bar", "Drink", "$"),
+    "irish_pub": ("Bar", "Drink", "$"), "speakeasy": ("Bar", "Drink", "$$"), "brewpub": ("Brewery", "Drink", "$"),
+    "night_club": ("Nightlife", "Drink", "$$"), "dance_club": ("Nightlife", "Drink", "$$"),
+    # More things to do
+    "golf_course": ("Golf", "Do", "$$"), "driving_range": ("Golf", "Do", "$"),
+    "laser_tag": ("Games", "Do", "$$"), "go_kart_track": ("Games", "Do", "$$"),
+    "go_kart_club": ("Games", "Do", "$$"), "paintball": ("Games", "Do", "$$"),
+    "axe_throwing": ("Games", "Do", "$$"), "pool_billiards": ("Games", "Do", "$"),
+    "pool_hall": ("Games", "Do", "$"), "casino": ("Games", "Do", "$$"),
+    "virtual_reality_center": ("Games", "Do", "$$"), "bowling": ("Games", "Do", "$"),
+    "yoga_studio": ("Fitness class", "Do", "$$"), "pilates_studio": ("Fitness class", "Do", "$$"),
+    "dance_studio": ("Fitness class", "Do", "$$"), "barre_classes": ("Fitness class", "Do", "$$"),
+    "cycling_classes": ("Fitness class", "Do", "$$"), "boxing_class": ("Fitness class", "Do", "$$"),
+    "boxing_gym": ("Fitness class", "Do", "$$"),
+    "stadium_arena": ("Sports", "Do", None), "baseball_stadium": ("Sports", "Do", None),
+    "football_stadium": ("Sports", "Do", None), "campground": ("Camping", "Do", "$"),
+    "playground": ("Park", "Do", "Free"),
+    "performing_arts_venue": ("Theater", "Do", None),
+    # Shopping
+    "clothing_store": ("Clothing", "Shop", None), "womens_clothing_store": ("Clothing", "Shop", None),
+    "mens_clothing_store": ("Clothing", "Shop", None), "childrens_clothing_store": ("Clothing", "Shop", None),
+    "fashion_boutique": ("Boutique", "Shop", None), "shoe_store": ("Shoes", "Shop", None),
+    "jewelry_store": ("Jewelry", "Shop", None), "fashion_accessories_store": ("Boutique", "Shop", None),
+    "shopping_mall": ("Mall", "Shop", None), "shopping_center": ("Mall", "Shop", None),
+    "outlet_store": ("Mall", "Shop", "$"), "department_store": ("Mall", "Shop", None),
+    "gift_shop": ("Gifts", "Shop", None), "flowers_and_gifts_store": ("Gifts", "Shop", None),
+    "florist": ("Gifts", "Shop", None), "beauty_supply_store": ("Beauty store", "Shop", None),
+    "cosmetics_and_fragrance_store": ("Beauty store", "Shop", None),
+    "home_goods_store": ("Home", "Shop", None), "toy_store": ("Toys & games", "Shop", None),
+    "video_game_store": ("Toys & games", "Shop", None), "hobby_shop": ("Toys & games", "Shop", None),
+    "sporting_goods_store": ("Sports gear", "Shop", None), "bike_store": ("Sports gear", "Shop", None),
+    "arts_crafts_and_hobby_store": ("Art supplies", "Shop", None),
+    "second_hand_store": ("Thrift", "Shop", "$"), "vintage_clothing_store": ("Thrift", "Shop", "$"),
+    "consignment_store": ("Thrift", "Shop", "$"), "specialty_foods_store": ("Market", "Shop", None),
+    # Self-care
+    "hair_salon": ("Hair salon", "Self-care", None), "beauty_salon": ("Hair salon", "Self-care", None),
+    "barber": ("Barber", "Self-care", "$"), "nail_salon": ("Nail salon", "Self-care", "$$"),
+    "spa": ("Spa", "Self-care", "$$$"), "day_spa": ("Spa", "Self-care", "$$$"),
+    "massage_therapy": ("Massage", "Self-care", "$$"), "massage": ("Massage", "Self-care", "$$"),
+    "waxing": ("Beauty", "Self-care", "$$"), "eyebrow_service": ("Beauty", "Self-care", "$$"),
+    "eyelash_service": ("Beauty", "Self-care", "$$"), "skin_care_and_makeup": ("Beauty", "Self-care", "$$"),
+    "tanning_salon": ("Beauty", "Self-care", "$$"), "tattoo_and_piercing": ("Tattoo", "Self-care", "$$"),
 }
+# Every sit-down restaurant category (thai_restaurant, sushi_restaurant...), but not fast food.
+SKIP_RESTAURANTS = {"fast_food_restaurant"}
 
 # historic_site is huge and includes roadside markers, so demand higher confidence.
 MIN_CONF = 0.6
@@ -62,10 +129,17 @@ MIN_CONF_HISTORIC = 0.9
 
 
 def main(src, out):
+    # src can be one parquet file or several, comma-separated.
+    files = ", ".join("'" + f + "'" for f in src.split(","))
+    data = f"read_parquet([{files}], union_by_name = true)"
     con = duckdb.connect()
     con.execute("create temp table keep(cat text, label text, type text, price text)")
     con.executemany("insert into keep values (?,?,?,?)",
                     [(k, *v) for k, v in KEEP.items()])
+    cats = [r[0] for r in con.execute(f"select distinct cat from {data} where cat like '%_restaurant'").fetchall()]
+    con.executemany("insert into keep values (?,?,?,?)",
+                    [(c, "Restaurant", "Eat", None) for c in cats
+                     if c not in KEEP and c not in SKIP_RESTAURANTS])
     con.execute(f"""
     create temp table picked as
     select d.name, k.label as category, coalesce(d.city, '') as neighborhood,
@@ -73,7 +147,7 @@ def main(src, out):
            round(d.lat, 6) as lat, round(d.lon, 6) as lon,
            k.type, k.price, d.website as source_url,
            'overture' as source, d.id as source_id
-    from read_parquet('{src}') d join keep k on k.cat = d.cat
+    from {data} d join keep k on k.cat = d.cat
     where d.name is not null and length(d.name) between 2 and 100
       and d.confidence >= case when d.cat = 'historic_site' then {MIN_CONF_HISTORIC} else {MIN_CONF} end
     qualify row_number() over (partition by lower(d.name), round(d.lat, 3), round(d.lon, 3)

@@ -31,6 +31,8 @@ export default function RouteSearch({
   userLoc,
   requestLocation,
   spots,
+  filter,
+  vibe,
   onRoute,
 }) {
   const [dest, setDest] = useState("");
@@ -67,7 +69,7 @@ export default function RouteSearch({
       const featured = spotsNearRoute(spots, r.coordinates, MAX_MILES);
       let places = [];
       try {
-        const nearby = await fetchPlacesAlongRoute(r.coordinates, MAX_MILES);
+        const nearby = await fetchPlacesAlongRoute(r.coordinates, MAX_MILES, { filter, vibe });
         places = spotsNearRoute(nearby, r.coordinates, MAX_MILES).slice(0, MAX_PLACES);
       } catch (e) {
         console.warn("Could not load places along route:", e?.message);

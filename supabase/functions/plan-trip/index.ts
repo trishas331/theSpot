@@ -73,8 +73,8 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
   name: "find_places",
   description:
     "Look up places in theSpot's database near an area of DC, Maryland, Northern Virginia, Baltimore or Delaware. " +
-    "Use it to find parks, museums, trails, galleries, games, music, markets, breweries and other " +
-    "things to do near where the person is staying or going. Returns up to 30 places with their ids.",
+    "Use it to find restaurants, cafes, bars, things to do, shops, salons, spas and other places " +
+    "near where the person is staying or going. Returns up to 30 places with their ids.",
   strict: true,
   input_schema: {
     type: "object",
@@ -91,8 +91,12 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
           enum: [
             "Park", "Trail", "Outdoors", "Garden", "Plaza", "Landmark", "Museum", "Gallery",
             "Library", "Music", "Comedy", "Theater", "Movies", "Games", "Skating", "Climbing",
-            "Animals", "On the water", "Make something", "Brewery", "Winery", "Bar", "Market",
-            "Thrift", "Books", "Records", "Restaurant", "Cafe", "Bakery",
+            "Animals", "On the water", "Make something", "Golf", "Fitness class", "Sports", "Camping",
+            "Restaurant", "Cafe", "Bakery", "Dessert", "Food truck",
+            "Bar", "Brewery", "Winery", "Nightlife",
+            "Market", "Thrift", "Books", "Records", "Clothing", "Boutique", "Mall", "Shoes", "Jewelry",
+            "Gifts", "Beauty store", "Home", "Toys & games", "Sports gear", "Art supplies",
+            "Hair salon", "Barber", "Nail salon", "Spa", "Massage", "Beauty", "Tattoo",
           ],
         },
       },

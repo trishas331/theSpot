@@ -19,7 +19,7 @@ import Terms from "./Terms";
 const CHECK_FUNCTION = "bright-endpoint";
 
 const CATEGORIES = [
-  "Food", "Coffee & treats", "Drinks", "Activity", "Outdoors", "Free event", "Shopping", "Other",
+  "Food", "Coffee & treats", "Drinks", "Activity", "Outdoors", "Free event", "Shopping", "Self-care", "Other",
 ];
 
 export default function SubmitSpot({ visible, onClose }) {
