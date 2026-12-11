@@ -26,6 +26,8 @@ const IDEAS = [
   "Free day in DC with friends, mix of museums and outdoors.",
   "Rainy Saturday, something fun indoors for 4 people under $30 each.",
   "Date night in Arlington: dinner plus something to do after.",
+  "Staying near Baltimore for the weekend: food, the harbor and cheap things to do.",
+  "Driving down from NJ, stopping in Delaware on the way: what should we do?",
 ];
 
 // Friendly messages for when the planner can't answer.

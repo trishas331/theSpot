@@ -24,8 +24,8 @@ import urllib.parse
 src = sys.argv[1] if len(sys.argv) > 1 else "import/places.json"
 out = sys.argv[2] if len(sys.argv) > 2 else "supabase/imports/import.sql"
 
-S, N, W, E = 38.4, 39.5, -77.9, -76.5  # DMV box
-VIEWBOX = "-77.75,39.35,-76.75,38.55"
+S, N, W, E = 38.4, 39.95, -77.9, -74.95  # DMV + Baltimore + Delaware box
+VIEWBOX = "-77.75,39.9,-75.0,38.45"
 
 
 def geocode(q):

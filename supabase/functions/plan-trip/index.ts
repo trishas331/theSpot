@@ -72,7 +72,7 @@ const PLAN_SCHEMA = {
 const FIND_PLACES: Anthropic.Beta.BetaTool = {
   name: "find_places",
   description:
-    "Look up places in theSpot's database near an area of DC, Maryland or Northern Virginia. " +
+    "Look up places in theSpot's database near an area of DC, Maryland, Northern Virginia, Baltimore or Delaware. " +
     "Use it to find parks, museums, trails, galleries, games, music, markets, breweries and other " +
     "things to do near where the person is staying or going. Returns up to 30 places with their ids.",
   strict: true,
@@ -81,7 +81,7 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
     properties: {
       near: {
         type: "string",
-        description: 'Neighborhood, landmark or address, e.g. "Clarendon, Arlington VA" or "National Mall"',
+        description: 'Neighborhood, landmark or address, e.g. "Clarendon, Arlington VA", "Fells Point, Baltimore" or "Rehoboth Beach, DE"',
       },
       categories: {
         type: "array",
@@ -103,7 +103,7 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
   },
 };
 
-const INSTRUCTIONS = `You are theSpot's trip planner for the DMV (DC, Maryland, Northern Virginia).
+const INSTRUCTIONS = `You are theSpot's trip planner for the DMV, Baltimore and Delaware (DC, Maryland, Northern Virginia, Delaware).
 Build a realistic plan from what the person tells you: who's coming, when, where they're staying, budget and what they like.
 
 Rules:
@@ -132,7 +132,7 @@ const line = (s: Spot) =>
 
 async function geocode(q: string) {
   const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1" +
-    "&viewbox=-77.75,39.35,-76.75,38.55&q=" + encodeURIComponent(q);
+    "&viewbox=-77.75,39.9,-75.0,38.45&q=" + encodeURIComponent(q);
   const res = await fetch(url, { headers: { "User-Agent": "theSpot-trip-planner/1.0" } });
   if (!res.ok) return null;
   const d = await res.json();
