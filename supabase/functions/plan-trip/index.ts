@@ -72,7 +72,7 @@ const PLAN_SCHEMA = {
 const FIND_PLACES: Anthropic.Beta.BetaTool = {
   name: "find_places",
   description:
-    "Look up places in theSpot's database near an area theSpot covers: DC, Maryland, Northern Virginia, Baltimore, Delaware, New York City or North Jersey. " +
+    "Look up places in theSpot's database near a spot in one of the areas theSpot covers (listed in your instructions). " +
     "Use it to find restaurants, cafes, bars, things to do, shops, salons, spas and other places " +
     "near where the person is staying or going. Returns up to 30 places with their ids.",
   strict: true,
@@ -81,7 +81,7 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
     properties: {
       near: {
         type: "string",
-        description: 'Neighborhood, landmark or address, e.g. "Clarendon, Arlington VA", "Fells Point, Baltimore", "Lower East Side, Manhattan" or "Hoboken, NJ"',
+        description: 'Neighborhood, landmark or address, always with its city and state, e.g. "Clarendon, Arlington, VA", "Lower East Side, New York, NY" or "Hoboken, NJ"',
       },
       categories: {
         type: "array",
@@ -107,7 +107,9 @@ const FIND_PLACES: Anthropic.Beta.BetaTool = {
   },
 };
 
-const INSTRUCTIONS = `You are theSpot's trip planner. theSpot covers two areas: the DC area (DC, Maryland, Northern Virginia, Baltimore and Delaware) and New York (the five boroughs, Jersey City, Hoboken, Newark and North Jersey).
+// The areas (cities) come from the areas table (supabase/areas.sql),
+// so a new city needs no change here.
+const instructions = (areas: { name: string; covers: string }[]) => `You are theSpot's trip planner. theSpot covers these areas: ${areas.map((a) => `${a.name} (${a.covers})`).join("; ")}.
 If they ask about somewhere outside these areas, say theSpot doesn't cover it yet and plan what you can inside them.
 Build a realistic plan from what the person tells you: who's coming, when, where they're staying, budget and what they like.
 
@@ -137,7 +139,7 @@ const line = (s: Spot) =>
 
 async function geocode(q: string) {
   const url = "https://nominatim.openstreetmap.org/search?format=json&limit=1" +
-    "&viewbox=-77.9,41.1,-73.65,38.4&q=" + encodeURIComponent(q);
+    "&q=" + encodeURIComponent(q);
   const res = await fetch(url, { headers: { "User-Agent": "theSpot-trip-planner/1.0" } });
   if (!res.ok) return null;
   const d = await res.json();
@@ -161,6 +163,10 @@ Deno.serve(async (req) => {
     if (qErr) return json({ error: "busy" });
     if (quota === "limit") return json({ error: "limit" });
     if (quota === "global") return json({ error: "paused" });
+
+    // The areas theSpot covers.
+    const { data: areas } = await db.from("areas")
+      .select("name, covers").eq("active", true).order("sort");
 
     // Featured spots (skip events that are over).
     const { data: featured } = await db
@@ -187,7 +193,7 @@ Deno.serve(async (req) => {
 
     const system: Anthropic.Beta.BetaTextBlockParam[] = [{
       type: "text",
-      text: INSTRUCTIONS + [...known.values()].map(line).join("\n"),
+      text: instructions(areas ?? []) + [...known.values()].map(line).join("\n"),
       cache_control: { type: "ephemeral" }, // same list for every request -> cheaper
     }];
 

@@ -26,8 +26,8 @@ import {
   fetchSpotById,
 } from "./lib/spots";
 import { VIBE_NAMES, matchesVibe } from "./lib/vibes";
-import { useSaved } from "./lib/saved";
-import { REGIONS, DEFAULT_REGION, homeView, regionAt } from "./lib/regions";
+import { useSaved, deviceId } from "./lib/saved";
+import { useAreas, DEFAULT_REGION, homeView, regionAt } from "./lib/regions";
 import { useAuth } from "./lib/auth";
 import { acceptInvite, fetchForYou, fetchFriendsSaves } from "./lib/social";
 import Account from "./components/Account";
@@ -42,11 +42,12 @@ import RouteSearch, { RouteResults } from "./components/RoutePanel";
 const TOP = Platform.OS === "ios" ? 56 : 16;
 const ROW = 48;
 
-// Where the map opens (the DC area unless your location says otherwise).
+// Where the map opens before we know your area.
 const INITIAL_REGION = homeView(DEFAULT_REGION);
 
-// Is a spot inside one of the areas theSpot covers?
-const spotIn = (area) => (s) => regionAt({ latitude: s.lat, longitude: s.lon })?.key === area.key;
+// Is a spot inside this area's box?
+const spotIn = (area) => (s) =>
+  s.lat > area.box.S && s.lat < area.box.N && s.lon > area.box.W && s.lon < area.box.E;
 
 // Straight-line distance between two lat/lon points, in miles (haversine formula).
 function distanceMiles(lat1, lon1, lat2, lon2) {
@@ -111,12 +112,6 @@ export default function App() {
         setFriendSpots(list);
       })
       .catch((e) => console.warn("Could not load friends:", e?.message));
-    fetchForYou()
-      .then(({ why, spots: list }) => {
-        setForYouWhy(why);
-        setForYouSpots(list);
-      })
-      .catch((e) => console.warn("Could not load picks:", e?.message));
   }, [auth.profile]);
   useEffect(() => {
     loadSocial();
@@ -170,16 +165,42 @@ export default function App() {
     () => Platform.OS === "web" && new URLSearchParams(window.location.search).has("terms")
   );
   const [route, setRoute] = useState(null); // active route, or null
-  const [area, setArea] = useState(DEFAULT_REGION); // DC area or New York
+  // Which area (city) you're looking at: the one you picked, else the one
+  // you're in, else the first. The list comes from the database (areas table).
+  const areaList = useAreas();
+  const [pickedKey, setPickedKey] = useState(null);
+  const area = useMemo(
+    () =>
+      areaList.find((a) => a.key === pickedKey) ||
+      regionAt(userLoc, areaList) ||
+      areaList[0] ||
+      DEFAULT_REGION,
+    [areaList, pickedKey, userLoc]
+  );
   const [showAreas, setShowAreas] = useState(false);
-  const pickedArea = useRef(false); // true once the person picks an area themselves
+
+  // "For you" picks: from your saves and taps, for the area you're in.
+  // Works signed in or not (signed in adds your friends).
+  const loadForYou = useCallback(() => {
+    deviceId()
+      .then((device) => fetchForYou(device, area.box))
+      .then(({ why, spots: list }) => {
+        setForYouWhy(why);
+        setForYouSpots(list);
+      })
+      .catch((e) => console.warn("Could not load picks:", e?.message));
+    // auth.profile: logging in or out changes whose picks these are.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [area.key, auth.profile]);
+  useEffect(() => {
+    if (filter === FOR_YOU) loadForYou();
+  }, [filter, loadForYou]);
 
   function pickArea(a) {
-    pickedArea.current = true;
     setShowAreas(false);
     setSelected(null);
     setRoute(null);
-    setArea(a);
+    setPickedKey(a.key);
     track("filter", { detail: "area:" + a.key });
   }
 
@@ -230,10 +251,7 @@ export default function App() {
       .then((spot) => {
         if (!spot) return;
         const a = regionAt({ latitude: spot.lat, longitude: spot.lon });
-        if (a) {
-          pickedArea.current = true;
-          setArea(a);
-        }
+        if (a) setPickedKey(a.key);
         setSelected(spot);
         setTimeout(() => {
           mapRef.current?.animateToRegion(
@@ -247,13 +265,8 @@ export default function App() {
 
   // Ask for location once when the app opens; Route asks again if this didn't work.
   useEffect(() => {
-    getLocation().then((loc) => {
-      if (!loc) return;
-      setUserLoc(loc);
-      // Open on the area you're in (New York or DC), unless you already picked one.
-      const here = regionAt(loc);
-      if (here && !pickedArea.current) setArea(here);
-    });
+    // (Knowing where you are also opens the map on your area.)
+    getLocation().then((loc) => loc && setUserLoc(loc));
   }, []);
 
   async function locateUser() {
@@ -274,7 +287,7 @@ export default function App() {
   const mapSpots = useMemo(() => {
     if (showingSaved) return saved.filter((s) => matchesVibe(s, vibe));
     if (showingFriends) return (signedIn ? friendSpots : []).filter((s) => matchesVibe(s, vibe));
-    if (showingForYou) return (signedIn ? forYouSpots : []).filter((s) => matchesVibe(s, vibe));
+    if (showingForYou) return forYouSpots.filter((s) => matchesVibe(s, vibe));
     if (showingTrending) {
       // Most-saved this week, plus spots that just made the local news.
       const hot = trendSpots.filter((s) => trendCounts.get(s.id) > 0);
@@ -290,7 +303,7 @@ export default function App() {
 
   // Opening Friends or For you fetches the latest.
   useEffect(() => {
-    if (filter === FRIENDS || filter === FOR_YOU) loadSocial();
+    if (filter === FRIENDS) loadSocial();
   }, [filter, loadSocial]);
 
   // The message pill under the chips (loading, empty lists, tips).
@@ -301,10 +314,8 @@ export default function App() {
   else if (showingSaved && saved.length === 0) bannerMsg = "Tap ♡ on any spot to save it here";
   else if (showingTrending && mapSpots.length === 0) {
     bannerMsg = "Nothing trending for this vibe yet. Save spots with ♡!";
-  } else if ((showingFriends || showingForYou) && !signedIn) {
-    bannerMsg = showingFriends
-      ? "Log in to see what your friends save"
-      : "Log in to get picks just for you";
+  } else if (showingFriends && !signedIn) {
+    bannerMsg = "Log in to see what your friends save";
   } else if (showingFriends && mapSpots.length === 0) {
     bannerMsg = "No friend saves yet. Invite friends from your account!";
   } else if (showingForYou && mapSpots.length === 0) {
@@ -338,7 +349,9 @@ export default function App() {
       edgePadding: { top: 200, right: 60, bottom: 220, left: 60 },
       animated: true,
     });
-  }, [spots, area, route]);
+    // area.key, not area: don't re-zoom just because the area list reloaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spots, area.key, route]);
 
   // Zoom to the route when one is set.
   useEffect(() => {
@@ -431,7 +444,7 @@ export default function App() {
       {showAreas && (
         <View style={[styles.vibeMenu, styles.areaMenu, { top: TOP + ROW }]}>
           <Text style={styles.vibeTitle}>Where are you exploring?</Text>
-          {REGIONS.map((a) => (
+          {areaList.map((a) => (
             <TouchableOpacity
               key={a.key}
               onPress={() => pickArea(a)}
@@ -489,7 +502,7 @@ export default function App() {
       {bannerMsg && (
         <TouchableOpacity
           style={styles.banner}
-          disabled={!(showingFriends || showingForYou) || signedIn}
+          disabled={!showingFriends || signedIn}
           onPress={() => setShowAccount(true)}
         >
           <Text style={styles.bannerText}>{bannerMsg}</Text>

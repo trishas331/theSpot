@@ -1,15 +1,14 @@
-"""Pick places people go out to (things to do, food & drink, shopping, self-care)
-in the DMV, Baltimore, Delaware and New York from Overture Maps and write a CSV for Supabase
-(Table Editor -> spots -> Import data from CSV).
+"""Pick the places people go out to (food & drink of every kind, things to do,
+shopping, self-care) from an area's Overture download and write a CSV for
+Supabase (Table Editor -> spots -> Import data from CSV).
 
 Left out on purpose: offices, services, health care, schools, churches, car
-places, gas stations, banks, grocery/convenience stores and fast-food chains.
+places, gas stations, banks and everyday grocery/convenience stores.
 
 Usage (needs the duckdb Python package):
-  python scripts/overture_dmv.py dmv_places.parquet,balt_places.parquet,de_places.parquet places.csv
-
-dmv_places.parquet is the DMV slice of Overture's places data, release 2026-11-18.0,
-bbox lon -77.75..-76.75, lat 38.55..39.35 (see the query at the bottom of this file).
+  python scripts/fetch_overture.py boston            # -> boston_places.parquet
+  python scripts/overture_places.py boston_places.parquet boston_places.csv
+Several parquet files can be given, separated by commas.
 """
 import sys
 import duckdb
@@ -189,14 +188,3 @@ def main(src, out):
 
 if __name__ == "__main__":
     main(sys.argv[1], sys.argv[2])
-
-# How dmv_places.parquet was made (DuckDB with httpfs + spatial):
-#   SET s3_region='us-west-2';
-#   COPY (SELECT id, names.primary AS name, taxonomy.primary AS cat, basic_category AS basic,
-#                confidence, addresses[1].freeform AS street, addresses[1].locality AS city,
-#                addresses[1].region AS region, websites[1] AS website,
-#                bbox.xmin AS lon, bbox.ymin AS lat
-#         FROM read_parquet('s3://overturemaps-us-west-2/release/2026-11-18.0/theme=places/type=place/*',
-#                           hive_partitioning=1)
-#         WHERE bbox.xmin BETWEEN -77.75 AND -76.75 AND bbox.ymin BETWEEN 38.55 AND 39.35)
-#   TO 'dmv_places.parquet';

@@ -56,10 +56,10 @@ export default function RouteSearch({
       // Try the text as typed; if that lands outside the areas we cover (or nowhere),
       // try again in the area you're in, so "Ballston Quarter" or "Katz's" doesn't
       // end up in another state.
-      let to = await geocodeDestination(text);
+      const home = regionAt(from) || area || DEFAULT_REGION;
+      let to = await geocodeDestination(text, home);
       if ((!to || !regionAt(to)) && !text.includes(",")) {
-        const home = regionAt(from) || area || DEFAULT_REGION;
-        to = (await geocodeDestination(text + home.town)) || to;
+        to = (await geocodeDestination(text + home.town, home)) || to;
       }
       if (!to) {
         setMessage("Couldn't find that place. Try a full street address.");

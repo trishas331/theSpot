@@ -123,7 +123,7 @@ export default function SubmitSpot({ visible, onClose }) {
                 style={styles.input}
                 value={address}
                 onChangeText={setAddress}
-                placeholder="Street address or neighborhood (DC area or New York)"
+                placeholder="Street address, neighborhood and city"
                 maxLength={200}
               />
 

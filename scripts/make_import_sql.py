@@ -21,18 +21,18 @@ import sys
 import time
 import urllib.parse
 
+from areas import load_areas, area_at
+
 src = sys.argv[1] if len(sys.argv) > 1 else "import/places.json"
 out = sys.argv[2] if len(sys.argv) > 2 else "supabase/imports/import.sql"
 
-# The areas theSpot covers (same boxes as lib/regions.js): (S, N, W, E)
-AREAS = [(38.4, 39.95, -77.9, -74.95),   # DC area + Baltimore + Delaware
-         (40.45, 41.1, -74.5, -73.65)]   # New York City + North Jersey
-VIEWBOX = "-77.9,41.1,-73.65,38.4"  # search results prefer this box (spans both)
+# The areas theSpot covers come from the database (supabase/areas.sql).
+AREAS = load_areas()
 
 
 def geocode(q):
     url = ("https://nominatim.openstreetmap.org/search?format=json&limit=1"
-           f"&viewbox={VIEWBOX}&q=" + urllib.parse.quote(q))
+           "&q=" + urllib.parse.quote(q))
     for attempt in range(4):
         raw = subprocess.run(["curl", "-s", "--max-time", "20", "-A", "theSpot-import/1.0", url],
                              capture_output=True, text=True).stdout
@@ -60,7 +60,7 @@ for p in places:
             problems.append(f"NOT FOUND   {p['name']}  (searched: {p['search']})")
             continue
         lat, lon, found = float(g["lat"]), float(g["lon"]), g["display_name"]
-    if not any(S <= lat <= N and W <= lon <= E for S, N, W, E in AREAS):
+    if not area_at(AREAS, lat, lon):
         problems.append(f"OUTSIDE     {p['name']}  -> {found[:70]}")
         continue
     addr = p.get("address") or ", ".join(found.split(", ")[:3])

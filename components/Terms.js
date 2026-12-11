@@ -8,7 +8,7 @@ const UPDATED = "December 11, 2026";
 
 const SECTIONS = [
   ["Using theSpot", [
-    "theSpot helps you find places to eat, drink, shop, relax and explore, including cheap and free things to do and stops along your route, in the DC area (DC, Maryland, Northern Virginia, Baltimore and Delaware) and New York (the five boroughs and North Jersey). By using the app or website you agree to these terms. If you don't agree, please don't use theSpot.",
+    "theSpot helps you find places to eat, drink, shop, relax and explore, including cheap and free things to do and stops along your route, in the cities listed in the app. By using the app or website you agree to these terms. If you don't agree, please don't use theSpot.",
     "You must be at least 13 years old to use theSpot.",
   ]],
   ["Information may be wrong", [

@@ -1,6 +1,6 @@
 {
   "short_name": "theSpot",
-  "name": "theSpot: trending spots & things to do in DC and New York",
+  "name": "theSpot: trending spots & things to do in your city",
   "icons": [
     { "src": "/logo192.png", "type": "image/png", "sizes": "192x192" },
     { "src": "/logo512.png", "type": "image/png", "sizes": "512x512" }
