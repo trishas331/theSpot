@@ -29,6 +29,7 @@ import SpotActions, { SaveButton } from "./SpotActions";
 import PlanTrip from "./PlanTrip";
 import { track } from "./lib/track";
 import SubmitSpot from "./SubmitSpot";
+import Terms from "./Terms";
 import RouteSearch, { RouteResults } from "./RoutePanel";
 
 // Vertical layout of the floating controls (two rows of chips, then buttons).
@@ -111,6 +112,10 @@ export default function App() {
   const [showSubmit, setShowSubmit] = useState(false);
   const [showRoute, setShowRoute] = useState(false);
   const [showPlan, setShowPlan] = useState(false);
+  // ...?terms in the web address opens the Terms & Privacy page.
+  const [showTerms, setShowTerms] = useState(
+    () => Platform.OS === "web" && new URLSearchParams(window.location.search).has("terms")
+  );
   const [route, setRoute] = useState(null); // active route, or null
 
   // Count one "app open" per visit (anonymous).
@@ -310,6 +315,12 @@ export default function App() {
           Anonymous usage stats, no accounts · Places: Overture Maps Foundation · OpenStreetMap
         </Text>
       )}
+
+      {/* Terms & Privacy */}
+      <TouchableOpacity style={styles.termsLink} onPress={() => setShowTerms(true)}>
+        <Text style={styles.termsText}>Terms & Privacy</Text>
+      </TouchableOpacity>
+      <Terms visible={showTerms} onClose={() => setShowTerms(false)} />
 
       {/* Jump to my location */}
       {userLoc && (
@@ -513,6 +524,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
   },
   planText: { color: "white", fontSize: 16, fontWeight: "700" },
+  termsLink: {
+    position: "absolute",
+    left: 8,
+    bottom: Platform.OS === "web" ? 8 : 24,
+    backgroundColor: "rgba(255,255,255,0.8)",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  termsText: { fontSize: 11, color: "#555", textDecorationLine: "underline" },
   credit: {
     position: "absolute",
     left: 8,

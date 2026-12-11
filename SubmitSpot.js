@@ -11,6 +11,7 @@ import {
   Platform,
 } from "react-native";
 import { supabase } from "./lib/supabase";
+import Terms from "./Terms";
 
 // The AI checker (supabase/functions/check-spot). It reviews new suggestions
 // in the background; nothing goes on the map until you approve it.
@@ -22,6 +23,7 @@ const CATEGORIES = [
 
 export default function SubmitSpot({ visible, onClose }) {
   const [name, setName] = useState("");
+  const [showTerms, setShowTerms] = useState(false);
   const [category, setCategory] = useState(null);
   const [address, setAddress] = useState("");
   const [whyViral, setWhyViral] = useState("");
@@ -136,6 +138,16 @@ export default function SubmitSpot({ visible, onClose }) {
 
               {message && <Text style={styles.error}>{message}</Text>}
 
+              <Text style={styles.agree}>
+                Only real places, please. Suggestions are checked before they go on the map. By
+                submitting you agree to our{" "}
+                <Text style={styles.agreeLink} onPress={() => setShowTerms(true)}>
+                  Terms
+                </Text>
+                .
+              </Text>
+              <Terms visible={showTerms} onClose={() => setShowTerms(false)} />
+
               <TouchableOpacity style={styles.primary} onPress={submit} disabled={busy}>
                 <Text style={styles.primaryText}>{busy ? "Submitting..." : "Submit"}</Text>
               </TouchableOpacity>
@@ -178,6 +190,8 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, color: "#111" },
   chipTextActive: { color: "white" },
   error: { color: "#c0392b", marginTop: 12 },
+  agree: { fontSize: 12, color: "#777", marginTop: 14, lineHeight: 17 },
+  agreeLink: { color: "#e11d48", textDecorationLine: "underline" },
   primary: {
     backgroundColor: "#111",
     borderRadius: 12,

@@ -103,6 +103,10 @@ export default function PlanTrip({ visible, onClose, onPickSpot }) {
                 Tell us who&apos;s coming, when, where you&apos;re staying, and what you&apos;re into.
                 We&apos;ll plan it with real spots from theSpot.
               </Text>
+              <Text style={styles.disclaimer}>
+                Plans are made by AI and can get hours or prices wrong, so double-check before you go.
+                Don&apos;t include private info like your address or phone number.
+              </Text>
               <Text style={styles.label}>Or start with an idea:</Text>
               {IDEAS.map((idea) => (
                 <TouchableOpacity key={idea} style={styles.idea} onPress={() => setInput(idea)}>
@@ -207,6 +211,7 @@ const styles = StyleSheet.create({
   body: { padding: 20, paddingTop: 8, paddingBottom: 40 },
   sub: { fontSize: 15, color: "#444", lineHeight: 21, marginBottom: 16 },
   label: { fontSize: 13, fontWeight: "600", color: "#888", marginBottom: 8 },
+  disclaimer: { fontSize: 12, color: "#888", lineHeight: 17, marginBottom: 14 },
   idea: { backgroundColor: "#fff1f4", borderRadius: 12, padding: 12, marginBottom: 8 },
   ideaText: { fontSize: 14, color: "#111" },
   loading: { alignItems: "center", paddingVertical: 60 },
