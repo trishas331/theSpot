@@ -15,7 +15,8 @@ import Terms from "./Terms";
 
 // The AI checker (supabase/functions/check-spot). It reviews new suggestions
 // in the background; nothing goes on the map until you approve it.
-const CHECK_FUNCTION = "check-spot";
+// Supabase gave it the web address "bright-endpoint" (it shows as check-spot in the dashboard).
+const CHECK_FUNCTION = "bright-endpoint";
 
 const CATEGORIES = [
   "Food", "Coffee & treats", "Drinks", "Activity", "Outdoors", "Free event", "Shopping", "Other",
