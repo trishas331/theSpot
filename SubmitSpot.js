@@ -12,6 +12,10 @@ import {
 } from "react-native";
 import { supabase } from "./lib/supabase";
 
+// The AI checker (supabase/functions/check-spot). It reviews new suggestions
+// in the background; nothing goes on the map until you approve it.
+const CHECK_FUNCTION = "check-spot";
+
 const CATEGORIES = [
   "Food", "Coffee & treats", "Drinks", "Activity", "Outdoors", "Free event", "Shopping", "Other",
 ];
@@ -61,6 +65,7 @@ export default function SubmitSpot({ visible, onClose }) {
     if (error) {
       setMessage("Couldn't submit: " + error.message);
     } else {
+      supabase.functions.invoke(CHECK_FUNCTION).catch(() => {});
       setDone(true);
     }
   }
