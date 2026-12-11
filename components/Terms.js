@@ -28,8 +28,11 @@ const SECTIONS = [
     "By suggesting a spot, you let theSpot show, edit and share what you sent in the app and on the website, for free and without credit.",
   ]],
   ["Privacy", [
-    "No accounts: theSpot doesn't ask for your name, email or phone number.",
-    "Your phone or browser keeps a random code (not linked to who you are) so the app can remember your saved spots and count how many different people use it.",
+    "Accounts are optional. You can browse and save spots without one.",
+    "If you create an account, we keep your email, your username and a securely scrambled version of your password (handled by our database provider, Supabase). Your email is never shown to anyone.",
+    "Friends you add can see your username and the spots you save. Other people can find you by your username. We use your saves (and other people's) to suggest spots you might like.",
+    "You can delete your account anytime from the Account screen. That removes your username, saves and friends.",
+    "Without an account, your phone or browser keeps a random code (not linked to who you are) so the app can remember your saved spots and count how many different people use it.",
     "We collect anonymous usage stats, like which buttons and spots get tapped, to see what people like and improve the app. We don't sell your information or show ads based on it.",
     "To prevent spam, the app uses your internet (IP) address, but only stores it as a scrambled code that can't easily be turned back into the address.",
     "Your location is only used if you allow it, to show where you are and plan routes from there. It's sent to the map and route services to do that, and theSpot doesn't store it.",

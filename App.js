@@ -17,6 +17,8 @@ import {
   FILTERS,
   SAVED,
   TRENDING,
+  FOR_YOU,
+  FRIENDS,
   fetchTrending,
   isNew,
   eventDate,
@@ -25,6 +27,9 @@ import {
 } from "./lib/spots";
 import { VIBE_NAMES, matchesVibe } from "./lib/vibes";
 import { useSaved } from "./lib/saved";
+import { useAuth } from "./lib/auth";
+import { acceptInvite, fetchForYou, fetchFriendsSaves } from "./lib/social";
+import Account from "./components/Account";
 import SpotActions, { SaveButton } from "./components/SpotActions";
 import PlanTrip from "./components/PlanTrip";
 import { track } from "./lib/track";
@@ -33,8 +38,8 @@ import Terms from "./components/Terms";
 import RouteSearch, { RouteResults } from "./components/RoutePanel";
 
 // Vertical layout of the floating controls (two rows of chips, then buttons).
-const TOP = Platform.OS === "ios" ? 60 : 40;
-const ROW = 44;
+const TOP = Platform.OS === "ios" ? 56 : 16;
+const ROW = 48;
 
 // Where the map opens: the Clarendon / Courthouse / Ballston corridor,
 // where the seed data is densest.
@@ -91,7 +96,55 @@ export default function App() {
       setTrendSpots((prev) => (prev.some((s) => s.id === spot.id) ? prev : [...prev, spot]));
     }
   }, []);
-  const { saved, toggle: toggleSaved, isSaved } = useSaved(onSaveChange);
+  const auth = useAuth();
+  const { saved, toggle: toggleSaved, isSaved } = useSaved(onSaveChange, auth.user);
+
+  // Friends and "For you" (only when logged in with a username).
+  const [friendWho, setFriendWho] = useState(new Map()); // spot id -> friends who saved it
+  const [friendSpots, setFriendSpots] = useState([]);
+  const [forYouWhy, setForYouWhy] = useState(new Map()); // spot id -> why it's picked
+  const [forYouSpots, setForYouSpots] = useState([]);
+  const signedIn = !!auth.profile;
+  const loadSocial = useCallback(() => {
+    if (!auth.profile) return;
+    fetchFriendsSaves()
+      .then(({ who, spots: list }) => {
+        setFriendWho(who);
+        setFriendSpots(list);
+      })
+      .catch((e) => console.warn("Could not load friends:", e?.message));
+    fetchForYou()
+      .then(({ why, spots: list }) => {
+        setForYouWhy(why);
+        setForYouSpots(list);
+      })
+      .catch((e) => console.warn("Could not load picks:", e?.message));
+  }, [auth.profile]);
+  useEffect(() => {
+    loadSocial();
+  }, [loadSocial]);
+
+  // Friend invite links look like ...?invite=abc123 (web).
+  const [pendingInvite, setPendingInvite] = useState(() =>
+    Platform.OS === "web" ? new URLSearchParams(window.location.search).get("invite") : null
+  );
+  const [showAccount, setShowAccount] = useState(() => !!pendingInvite);
+  const [notice, setNotice] = useState(null);
+  useEffect(() => {
+    if (!pendingInvite || !auth.profile) return;
+    acceptInvite(pendingInvite)
+      .then((name) => {
+        setPendingInvite(null);
+        window.history?.replaceState?.(null, "", window.location.pathname);
+        if (name) {
+          setNotice(`You're now friends with @${name}!`);
+          setTimeout(() => setNotice(null), 5000);
+          setShowAccount(false);
+          loadSocial();
+        }
+      })
+      .catch(() => setPendingInvite(null));
+  }, [pendingInvite, auth.profile, loadSocial]);
 
   // Load this week's most-saved spots once, when the app opens.
   useEffect(() => {
@@ -114,6 +167,7 @@ export default function App() {
   const [showRoute, setShowRoute] = useState(false);
   const [showPlan, setShowPlan] = useState(false);
   // ...?terms in the web address opens the Terms & Privacy page.
+  const [showVibes, setShowVibes] = useState(false);
   const [showTerms, setShowTerms] = useState(
     () => Platform.OS === "web" && new URLSearchParams(window.location.search).has("terms")
   );
@@ -190,11 +244,16 @@ export default function App() {
   const keep = (s) => matchesFilter(s, filter) && matchesVibe(s, vibe);
   const showingSaved = filter === SAVED;
   const showingTrending = filter === TRENDING;
+  const showingFriends = filter === FRIENDS;
+  const showingForYou = filter === FOR_YOU;
+  const showingList = showingSaved || showingTrending || showingFriends || showingForYou;
   const savesOf = (spot) => trendCounts.get(spot.id) || 0;
 
   // What's on the map: saved spots only, or featured spots + nearby places.
   const mapSpots = useMemo(() => {
     if (showingSaved) return saved.filter((s) => matchesVibe(s, vibe));
+    if (showingFriends) return (signedIn ? friendSpots : []).filter((s) => matchesVibe(s, vibe));
+    if (showingForYou) return (signedIn ? forYouSpots : []).filter((s) => matchesVibe(s, vibe));
     if (showingTrending) {
       // Most-saved this week, plus spots that just made the local news.
       const hot = trendSpots.filter((s) => trendCounts.get(s.id) > 0);
@@ -205,7 +264,33 @@ export default function App() {
     const nearby = zoomedOut ? [] : places.filter(keep);
     return [...nearby, ...featured]; // featured last so their pins draw on top
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spots, places, saved, trendSpots, trendCounts, filter, vibe, zoomedOut]);
+  }, [spots, places, saved, trendSpots, trendCounts, filter, vibe, zoomedOut,
+      signedIn, friendSpots, forYouSpots]);
+
+  // Opening Friends or For you fetches the latest.
+  useEffect(() => {
+    if (filter === FRIENDS || filter === FOR_YOU) loadSocial();
+  }, [filter, loadSocial]);
+
+  // The message pill under the chips (loading, empty lists, tips).
+  let bannerMsg = null;
+  if (loading) bannerMsg = "Loading spots...";
+  else if (error) bannerMsg = `Couldn't load spots: ${error}`;
+  else if (notice) bannerMsg = notice;
+  else if (showingSaved && saved.length === 0) bannerMsg = "Tap ♡ on any spot to save it here";
+  else if (showingTrending && mapSpots.length === 0) {
+    bannerMsg = "Nothing trending for this vibe yet. Save spots with ♡!";
+  } else if ((showingFriends || showingForYou) && !signedIn) {
+    bannerMsg = showingFriends
+      ? "Log in to see what your friends save"
+      : "Log in to get picks just for you";
+  } else if (showingFriends && mapSpots.length === 0) {
+    bannerMsg = "No friend saves yet. Invite friends from your account!";
+  } else if (showingForYou && mapSpots.length === 0) {
+    bannerMsg = "Save a few spots with ♡ to get picks for you";
+  } else if (zoomedOut && !route && !showingList) {
+    bannerMsg = "Zoom in to see more places";
+  }
 
   // The route list follows the same filters ("free + outdoors along my drive").
   const routeSpots = useMemo(
@@ -298,67 +383,119 @@ export default function App() {
         ))}
       </MapView>
 
-      {/* Row 1: what's the vibe?  Row 2: Saved, Free, Eat, Drink, Do, See, Shop */}
-      <ChipRow top={TOP} options={VIBE_NAMES} value={vibe} onPick={pickVibe} />
-      <ChipRow top={TOP + ROW} options={FILTERS} value={filter} onPick={pickFilter} />
-
-      {(loading || error || (zoomedOut && !route && !showingSaved && !showingTrending) ||
-        (showingSaved && saved.length === 0) ||
-        (showingTrending && mapSpots.length === 0)) && (
-        <View style={styles.banner}>
-          <Text style={styles.bannerText}>
-            {loading
-              ? "Loading spots..."
-              : error
-                ? `Couldn't load spots: ${error}`
-                : showingSaved
-                  ? "Tap ♡ on any spot to save it here"
-                  : showingTrending
-                    ? "Nothing trending for this vibe yet. Save spots with ♡!"
-                  : "Zoom in to see parks, museums & more"}
+      {/* Top bar: logo and account */}
+      <View style={[styles.topBar, { top: TOP }]} pointerEvents="box-none">
+        <View style={styles.logo}>
+          <Text style={styles.logoText}>
+            <Text style={styles.logoPin}>●</Text> theSpot
           </Text>
         </View>
+        <TouchableOpacity
+          style={[styles.avatar, !auth.profile && styles.avatarOut]}
+          onPress={() => setShowAccount(true)}
+          accessibilityLabel="Account"
+        >
+          <Text style={[styles.avatarText, !auth.profile && styles.avatarOutText]}>
+            {auth.profile ? auth.profile.username[0].toUpperCase() : "Log in"}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* One row of filters; the vibes live behind the first chip */}
+      <View style={[styles.chipBar, { top: TOP + ROW }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          <TouchableOpacity
+            onPress={() => setShowVibes((v) => !v)}
+            style={[styles.chip, vibe !== "Any vibe" && styles.chipActive]}
+          >
+            <Text style={[styles.chipText, vibe !== "Any vibe" && styles.chipTextActive]}>
+              {vibe === "Any vibe" ? "Vibe" : vibe} ▾
+            </Text>
+          </TouchableOpacity>
+          {FILTERS.map((o) => (
+            <TouchableOpacity
+              key={o}
+              onPress={() => pickFilter(o)}
+              style={[styles.chip, filter === o && styles.chipActive]}
+            >
+              <Text style={[styles.chipText, filter === o && styles.chipTextActive]}>{o}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+      {showVibes && (
+        <View style={[styles.vibeMenu, { top: TOP + 2 * ROW }]}>
+          <Text style={styles.vibeTitle}>What&apos;s the vibe?</Text>
+          <View style={styles.vibeWrap}>
+            {VIBE_NAMES.map((v) => (
+              <TouchableOpacity
+                key={v}
+                onPress={() => {
+                  pickVibe(v);
+                  setShowVibes(false);
+                }}
+                style={[styles.chip, styles.vibeChip, vibe === v && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, vibe === v && styles.chipTextActive]}>{v}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {bannerMsg && (
+        <TouchableOpacity
+          style={styles.banner}
+          disabled={!(showingFriends || showingForYou) || signedIn}
+          onPress={() => setShowAccount(true)}
+        >
+          <Text style={styles.bannerText}>{bannerMsg}</Text>
+        </TouchableOpacity>
       )}
 
       {/* Credit for the background place data (required by its license). */}
       {Platform.OS !== "web" && (
         <Text style={styles.credit}>
-          Anonymous usage stats, no accounts · Places: Overture Maps Foundation · OpenStreetMap
+          Places: Overture Maps Foundation · OpenStreetMap
         </Text>
       )}
 
-      {/* Terms & Privacy */}
-      <TouchableOpacity style={styles.termsLink} onPress={() => setShowTerms(true)}>
-        <Text style={styles.termsText}>Terms & Privacy</Text>
-      </TouchableOpacity>
+      <Account
+        visible={showAccount}
+        onClose={() => setShowAccount(false)}
+        auth={auth}
+        inviteWaiting={!!pendingInvite}
+        onFriendsChanged={loadSocial}
+        onShowTerms={() => {
+          setShowAccount(false);
+          setShowTerms(true);
+        }}
+      />
+
       <Terms visible={showTerms} onClose={() => setShowTerms(false)} />
 
-      {/* Jump to my location */}
-      {userLoc && (
-        <TouchableOpacity style={styles.locateBtn} onPress={goToMe}>
-          <Text style={styles.locateText}>Near me</Text>
-        </TouchableOpacity>
+      {/* Round buttons on the right: my location, suggest a spot */}
+      {!selected && !route && (
+        <View style={styles.fabs}>
+          {userLoc && (
+            <TouchableOpacity style={styles.fab} onPress={goToMe} accessibilityLabel="Near me">
+              <Text style={styles.fabText}>◎</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.fab}
+            accessibilityLabel="Add a spot"
+            onPress={() => {
+              setShowSubmit(true);
+              track("submit_open");
+            }}
+          >
+            <Text style={styles.fabText}>＋</Text>
+          </TouchableOpacity>
+        </View>
       )}
-
-      {/* Suggest a spot */}
-      <TouchableOpacity
-        style={styles.addBtn}
-        onPress={() => {
-          setShowSubmit(true);
-          track("submit_open");
-        }}
-      >
-        <Text style={styles.locateText}>+ Add a spot</Text>
-      </TouchableOpacity>
       <SubmitSpot visible={showSubmit} onClose={() => setShowSubmit(false)} />
 
-      {/* Route-based discovery */}
-      <TouchableOpacity
-        style={[styles.addBtn, { top: TOP + 2 * ROW + 100 }]}
-        onPress={() => setShowRoute(true)}
-      >
-        <Text style={styles.locateText}>Route</Text>
-      </TouchableOpacity>
       <RouteSearch
         visible={showRoute}
         onClose={() => setShowRoute(false)}
@@ -390,11 +527,16 @@ export default function App() {
         />
       )}
 
-      {/* AI trip planner */}
+      {/* Bottom bar: route and AI trip planner */}
       {!selected && !route && (
-        <TouchableOpacity style={styles.planBtn} onPress={() => setShowPlan(true)}>
-          <Text style={styles.planText}>✨ Plan my trip</Text>
-        </TouchableOpacity>
+        <View style={styles.bottomBar}>
+          <TouchableOpacity style={styles.routeBtn} onPress={() => setShowRoute(true)}>
+            <Text style={styles.routeText}>Route</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.planBtn} onPress={() => setShowPlan(true)}>
+            <Text style={styles.planText}>✨ Plan my trip</Text>
+          </TouchableOpacity>
+        </View>
       )}
       <PlanTrip
         visible={showPlan}
@@ -432,6 +574,17 @@ export default function App() {
                 .join("  ·  ")}
             </Text>
           )}
+          {signedIn && friendWho.get(selected.id) && (
+            <Text style={styles.cardTrend}>
+              👥 Saved by {friendWho.get(selected.id).slice(0, 3).map((n) => `@${n}`).join(", ")}
+              {friendWho.get(selected.id).length > 3
+                ? ` and ${friendWho.get(selected.id).length - 3} more`
+                : ""}
+            </Text>
+          )}
+          {showingForYou && forYouWhy.get(selected.id) && (
+            <Text style={styles.cardTrend}>✨ {forYouWhy.get(selected.id)}</Text>
+          )}
           {savesOf(selected) > 0 && (
             <Text style={styles.cardTrend}>
               🔥 {savesOf(selected)} save{savesOf(selected) === 1 ? "" : "s"} this week
@@ -447,67 +600,127 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  topBar: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  logo: {
+    backgroundColor: "white",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  logoText: { fontSize: 17, fontWeight: "800", color: "#111", letterSpacing: -0.3 },
+  logoPin: { color: "#e11d48" },
+  avatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#e11d48",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  avatarText: { color: "white", fontSize: 17, fontWeight: "700" },
+  avatarOut: { width: "auto", paddingHorizontal: 14, backgroundColor: "white" },
+  avatarOutText: { color: "#111", fontSize: 14 },
   chipBar: {
     position: "absolute",
     left: 0,
     right: 0,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
   },
   chip: {
     backgroundColor: "white",
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginRight: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 18,
+    marginRight: 6,
+    marginBottom: 4,
     shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
   chipActive: { backgroundColor: "#111" },
-  chipText: { fontSize: 14, fontWeight: "600", color: "#111" },
+  chipText: { fontSize: 14, fontWeight: "600", color: "#222" },
   chipTextActive: { color: "white" },
+  vibeMenu: {
+    position: "absolute",
+    left: 12,
+    right: 12,
+    backgroundColor: "white",
+    borderRadius: 16,
+    padding: 14,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
+  },
+  vibeTitle: { fontSize: 13, fontWeight: "700", color: "#888", marginBottom: 10 },
+  vibeWrap: { flexDirection: "row", flexWrap: "wrap" },
+  vibeChip: { backgroundColor: "#f3f4f6", shadowOpacity: 0, elevation: 0, marginBottom: 8 },
   banner: {
     position: "absolute",
-    top: TOP + 2 * ROW + 6,
-    left: 16,
-    backgroundColor: "white",
+    top: TOP + 2 * ROW + 2,
+    alignSelf: "center",
+    backgroundColor: "rgba(17,17,17,0.85)",
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
+    borderRadius: 18,
+  },
+  bannerText: { fontSize: 13, color: "white", fontWeight: "500" },
+  fabs: { position: "absolute", right: 16, bottom: 104, gap: 10 },
+  fab: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: "white",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  bannerText: { fontSize: 13, color: "#111" },
-  locateBtn: {
+  fabText: { fontSize: 22, color: "#111", lineHeight: 26 },
+  bottomBar: {
     position: "absolute",
+    left: 16,
     right: 16,
-    top: TOP + 2 * ROW + 6,
-    backgroundColor: "white",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    elevation: 3,
-    shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    bottom: 36,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 10,
   },
-  locateText: { fontWeight: "600", color: "#111" },
-  addBtn: {
-    position: "absolute",
-    left: 16,
-    top: TOP + 2 * ROW + 54,
+  routeBtn: {
     backgroundColor: "white",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    elevation: 3,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    borderRadius: 28,
     shadowColor: "#000",
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
+    elevation: 3,
   },
+  routeText: { color: "#111", fontSize: 16, fontWeight: "700" },
   card: {
     position: "absolute",
     left: 16,
@@ -523,30 +736,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 3 },
   },
   planBtn: {
-    position: "absolute",
-    alignSelf: "center",
-    bottom: 40,
     backgroundColor: "#e11d48",
     paddingHorizontal: 22,
     paddingVertical: 14,
     borderRadius: 28,
-    elevation: 6,
     shadowColor: "#000",
-    shadowOpacity: 0.25,
+    shadowOpacity: 0.2,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
+    elevation: 6,
   },
   planText: { color: "white", fontSize: 16, fontWeight: "700" },
-  termsLink: {
-    position: "absolute",
-    left: 8,
-    bottom: Platform.OS === "web" ? 8 : 24,
-    backgroundColor: "rgba(255,255,255,0.8)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  termsText: { fontSize: 11, color: "#555", textDecorationLine: "underline" },
   credit: {
     position: "absolute",
     left: 8,
@@ -564,21 +764,3 @@ const styles = StyleSheet.create({
   cardAddress: { fontSize: 12, color: "#888", marginTop: 8 },
 });
 
-// One horizontally scrolling row of filter chips.
-function ChipRow({ top, options, value, onPick }) {
-  return (
-    <View style={[styles.chipBar, { top }]}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-        {options.map((o) => (
-          <TouchableOpacity
-            key={o}
-            onPress={() => onPick(o)}
-            style={[styles.chip, value === o && styles.chipActive]}
-          >
-            <Text style={[styles.chipText, value === o && styles.chipTextActive]}>{o}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-    </View>
-  );
-}
