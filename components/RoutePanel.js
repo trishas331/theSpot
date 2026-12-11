@@ -10,9 +10,9 @@ import {
   ScrollView,
   Platform,
 } from "react-native";
-import { geocodeDestination, fetchRoute } from "./lib/directions";
-import { spotsNearRoute } from "./lib/route";
-import { fetchPlacesAlongRoute } from "./lib/spots";
+import { geocodeDestination, fetchRoute } from "../lib/directions";
+import { spotsNearRoute } from "../lib/route";
+import { fetchPlacesAlongRoute } from "../lib/spots";
 import SpotActions, { SaveButton } from "./SpotActions";
 
 // How close (in miles) a spot must be to the route to count as "along the way".

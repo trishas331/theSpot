@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   Platform,
 } from "react-native";
-import MapView, { Marker, Polyline } from "./MapWrapper";
+import MapView, { Marker, Polyline } from "./components/MapWrapper";
 import * as Location from "expo-location";
 import {
   fetchFeatured,
@@ -25,12 +25,12 @@ import {
 } from "./lib/spots";
 import { VIBE_NAMES, matchesVibe } from "./lib/vibes";
 import { useSaved } from "./lib/saved";
-import SpotActions, { SaveButton } from "./SpotActions";
-import PlanTrip from "./PlanTrip";
+import SpotActions, { SaveButton } from "./components/SpotActions";
+import PlanTrip from "./components/PlanTrip";
 import { track } from "./lib/track";
-import SubmitSpot from "./SubmitSpot";
-import Terms from "./Terms";
-import RouteSearch, { RouteResults } from "./RoutePanel";
+import SubmitSpot from "./components/SubmitSpot";
+import Terms from "./components/Terms";
+import RouteSearch, { RouteResults } from "./components/RoutePanel";
 
 // Vertical layout of the floating controls (two rows of chips, then buttons).
 const TOP = Platform.OS === "ios" ? 60 : 40;

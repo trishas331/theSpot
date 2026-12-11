@@ -10,7 +10,7 @@ import {
   ScrollView,
   Platform,
 } from "react-native";
-import { supabase } from "./lib/supabase";
+import { supabase } from "../lib/supabase";
 import Terms from "./Terms";
 
 // The AI checker (supabase/functions/check-spot). It reviews new suggestions

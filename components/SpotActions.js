@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, Linking, Platform, Share } from "react-native";
-import { track } from "./lib/track";
+import { track } from "../lib/track";
 
 export const SITE_URL = "https://thespot-tau.vercel.app";
 

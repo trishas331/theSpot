@@ -11,9 +11,9 @@ import {
   ActivityIndicator,
   Platform,
 } from "react-native";
-import { supabase } from "./lib/supabase";
-import { deviceId } from "./lib/saved";
-import { track } from "./lib/track";
+import { supabase } from "../lib/supabase";
+import { deviceId } from "../lib/saved";
+import { track } from "../lib/track";
 
 // The deployed function's address in Supabase. It's displayed as "plan-trip"
 // in the dashboard, but Supabase gave it the URL name "smart-action".

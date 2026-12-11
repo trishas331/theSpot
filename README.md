@@ -2,7 +2,7 @@
 
 **Live: https://thespot-tau.vercel.app**
 
-A React Native + Expo app (phone and web) for finding what's worth going to in the DMV: trending spots, free and cheap things to do, and stops along your route. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 6,500 parks, museums, trails and other places from Overture Maps.
+A React Native + Expo app (phone and web) for finding what's worth going to in DC, Maryland, Northern Virginia, Baltimore and Delaware: trending spots, free and cheap things to do, stops along your route, and an AI trip planner. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 12,000 parks, museums, trails and other places from Overture Maps.
 
 <p>
   <img src="screenshots/map.png" width="250" />
@@ -10,7 +10,10 @@ A React Native + Expo app (phone and web) for finding what's worth going to in t
 </p>
 
 ## Features
-- Featured and trending spots across DC, Maryland and Northern Virginia, plus nearby places that load as you zoom in
+- Featured and trending spots across DC, Maryland, Northern Virginia, Baltimore and Delaware, plus nearby places that load as you zoom in
+- ✨ AI trip planner (Claude): describe your trip, get a day-by-day plan built only from real theSpot places
+- AI checker for suggested spots: flags spam, duplicates and places it can't find; nothing goes live until approved
+- Terms & Privacy page (in the app, or `?terms` on the website)
 - Vibe chips (Study spot, Date, Outdoors, Rainy day, With friends) and filters (Free, Eat, Drink, Do, See, Shop)
 - 🔥 Trending from anonymous saves, and 🆕 spots from this week's local news
 - ♡ Save spots (no account), plus Directions, Share and Website buttons
@@ -18,11 +21,24 @@ A React Native + Expo app (phone and web) for finding what's worth going to in t
 - Add a spot: anyone can suggest a place (reviewed before it goes live; rate-limited)
 - Tap a pin to see why it's trending, its address, and how far away it is
 - "Near me" button that recenters the map on your location
-- "Add a spot" form: user suggestions are stored as pending and reviewed before publishing
 - Route-based discovery: enter a destination, see the driving route and the trending spots within 0.5 mi of it, ranked by distance off the route
 
+## What's where
+| Folder / file | What it is |
+| --- | --- |
+| `App.js` | The main map screen |
+| `components/` | Screens and buttons: trip planner, route search, add a spot, spot buttons, terms, map |
+| `lib/` | Helpers: loading spots, saves, vibes, directions, usage stats |
+| `supabase/` | Database setup SQL (run in Supabase's SQL Editor) and the AI functions in `supabase/functions/` |
+| `supabase/imports/` | One-time data imports (news spots, Baltimore + Delaware) |
+| `supabase/stats.sql`, `supabase/review_queue.sql` | Saved queries: usage stats, and the review list for suggested spots |
+| `scripts/` | Python tools for importing map data and news spots |
+| `public/` | Website icons, link-preview image and page settings |
+| `assets/` | App icon and splash images |
+| `docs/` | Deployment notes |
+
 ## Tech stack
-React Native, Expo (SDK 58), react-native-maps, expo-location, Supabase (Postgres), OSRM (routing)
+React Native, Expo (SDK 58), react-native-maps (phone) / Leaflet (web), expo-location, Supabase (Postgres + Edge Functions), Claude API (trip planner, spot checker), OSRM (routing), Vercel (website)
 
 ## Run it locally
 1. Clone the repo and install packages:
