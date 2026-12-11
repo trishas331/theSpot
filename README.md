@@ -1,6 +1,8 @@
 # theSpot
 
-A mobile app (React Native + Expo) that shows trending local spots near you on a map. The first version covers Arlington, VA with 15 hand-curated venues stored in a Supabase (Postgres) database.
+**Live: https://thespot-tau.vercel.app**
+
+A React Native + Expo app (phone and web) for finding what's worth going to in the DMV: trending spots, free and cheap things to do, and stops along your route. Data lives in Supabase (Postgres): hand-picked and news-sourced featured spots, plus about 6,500 parks, museums, trails and other places from Overture Maps.
 
 <p>
   <img src="screenshots/map.png" width="250" />
@@ -8,10 +10,13 @@ A mobile app (React Native + Expo) that shows trending local spots near you on a
 </p>
 
 ## Features
-- Map opens on the Clarendon / Courthouse / Ballston corridor
-- Pins for every spot, loaded from a Supabase database
+- Featured and trending spots across DC, Maryland and Northern Virginia, plus nearby places that load as you zoom in
+- Vibe chips (Study spot, Date, Outdoors, Rainy day, With friends) and filters (Free, Eat, Drink, Do, See, Shop)
+- 🔥 Trending from anonymous saves, and 🆕 spots from this week's local news
+- ♡ Save spots (no account), plus Directions, Share and Website buttons
+- Route: enter a destination to see spots along your drive, using your filters
+- Add a spot: anyone can suggest a place (reviewed before it goes live; rate-limited)
 - Tap a pin to see why it's trending, its address, and how far away it is
-- Category filter chips (Bakery, Cafe, Restaurant, Bar)
 - "Near me" button that recenters the map on your location
 - "Add a spot" form: user suggestions are stored as pending and reviewed before publishing
 - Route-based discovery: enter a destination, see the driving route and the trending spots within 0.5 mi of it, ranked by distance off the route

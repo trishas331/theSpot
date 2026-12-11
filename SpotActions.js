@@ -38,6 +38,7 @@ export default function SpotActions({ spot }) {
 
   const link = spot.source_url;
   const isPost = link && /tiktok|instagram|reddit/.test(link);
+  const isArticle = link && /eater\.com|washingtonian|arlnow|alxnow|ffxnow|citypaper/.test(link);
 
   return (
     <View>
@@ -45,7 +46,7 @@ export default function SpotActions({ spot }) {
         <Button label="Directions" onPress={directions} />
         <Button label="Share" onPress={share} />
         {link && (
-          <Button label={isPost ? "See post" : "Website"} onPress={() => Linking.openURL(link)} />
+          <Button label={isPost ? "See post" : isArticle ? "Read article" : "Website"} onPress={() => Linking.openURL(link)} />
         )}
       </View>
       {note && <Text style={styles.note}>{note}</Text>}

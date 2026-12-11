@@ -5,7 +5,9 @@ captions, one object per place:
   {"name": ..., "search": "what to look up on the map",
    "category": "Cafe", "neighborhood": "Clarendon",
    "type": "Eat|Drink|Do|See|Shop", "price": "Free|$|$$|$$$" or null,
-   "why_viral": "one short line", "source_url": "link to the post"}
+   "why_viral": "one short line", "source_url": "link to the post",
+   optional: "lat"/"lon" (skip the map lookup), "address",
+             "starts_at"/"ends_at" (ISO time, for one-time events)}
 
 Each place is looked up on the map (OpenStreetMap). Places outside the DMV or
 not found are listed so they can be fixed by hand, and left out of the SQL.
@@ -47,29 +49,35 @@ def q(v):
 places = json.load(open(src))
 rows, problems = [], []
 for p in places:
-    g = geocode(p["search"])
-    time.sleep(1.6)  # the free map service allows about one lookup per second
-    if not g:
-        problems.append(f"NOT FOUND   {p['name']}  (searched: {p['search']})")
-        continue
-    lat, lon = float(g["lat"]), float(g["lon"])
+    if p.get("lat") is not None:
+        lat, lon, found = p["lat"], p["lon"], p.get("address", "(given)")
+    else:
+        g = geocode(p["search"])
+        time.sleep(1.6)  # the free map service allows about one lookup per second
+        if not g:
+            problems.append(f"NOT FOUND   {p['name']}  (searched: {p['search']})")
+            continue
+        lat, lon, found = float(g["lat"]), float(g["lon"]), g["display_name"]
     if not (S <= lat <= N and W <= lon <= E):
-        problems.append(f"OUTSIDE DMV {p['name']}  -> {g['display_name'][:70]}")
+        problems.append(f"OUTSIDE DMV {p['name']}  -> {found[:70]}")
         continue
-    addr = ", ".join(g["display_name"].split(", ")[:3])
-    print("OK  ", p["name"], "->", g["display_name"][:70])
+    addr = p.get("address") or ", ".join(found.split(", ")[:3])
+    print("OK  ", p["name"], "->", found[:70])
     rows.append(f"  ({q(p['name'])}, {q(p['category'])}, {q(p.get('neighborhood'))}, {q(addr)}, "
                 f"{lat:.6f}, {lon:.6f}, {q(p.get('why_viral'))}, {q(p['type'])}, "
-                f"{q(p.get('price'))}, {q(p.get('source_url'))})")
+                f"{q(p.get('price'))}, {q(p.get('source_url'))}, "
+                f"{q(p.get('starts_at'))}::timestamptz, {q(p.get('ends_at'))}::timestamptz)")
 
 for line in problems:
     print(line)
 
 if rows:
     sql = ("-- Featured spots from the link importer. Safe to run twice.\n"
-           "insert into spots (name, category, neighborhood, address, lat, lon, why_viral, type, price, source_url)\n"
-           "select * from (values\n" + ",\n".join(rows) + "\n"
-           ") as v(name, category, neighborhood, address, lat, lon, why_viral, type, price, source_url)\n"
+           "insert into spots (name, category, neighborhood, address, lat, lon, why_viral, type, price, source_url,\n"
+           "                   starts_at, ends_at, added_at)\n"
+           "select *, now() from (values\n" + ",\n".join(rows) + "\n"
+           ") as v(name, category, neighborhood, address, lat, lon, why_viral, type, price, source_url,\n"
+           "       starts_at, ends_at)\n"
            "where not exists (select 1 from spots s where s.name = v.name and s.source is null);\n")
     import os
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)

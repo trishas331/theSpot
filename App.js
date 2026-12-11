@@ -18,6 +18,8 @@ import {
   SAVED,
   TRENDING,
   fetchTrending,
+  isNew,
+  eventDate,
   matchesFilter,
   fetchSpotById,
 } from "./lib/spots";
@@ -169,8 +171,12 @@ export default function App() {
   // What's on the map: saved spots only, or featured spots + nearby places.
   const mapSpots = useMemo(() => {
     if (showingSaved) return saved.filter((s) => matchesVibe(s, vibe));
-    if (showingTrending)
-      return trendSpots.filter((s) => trendCounts.get(s.id) > 0 && matchesVibe(s, vibe));
+    if (showingTrending) {
+      // Most-saved this week, plus spots that just made the local news.
+      const hot = trendSpots.filter((s) => trendCounts.get(s.id) > 0);
+      const news = spots.filter((s) => isNew(s) && !hot.some((h) => h.id === s.id));
+      return [...hot, ...news].filter((s) => matchesVibe(s, vibe));
+    }
     const featured = spots.filter(keep);
     const nearby = zoomedOut ? [] : places.filter(keep);
     return [...nearby, ...featured]; // featured last so their pins draw on top
@@ -182,7 +188,7 @@ export default function App() {
     () => (route ? route.spots
           .filter(keep)
           .filter((s) => !showingSaved || isSaved(s))
-          .filter((s) => !showingTrending || savesOf(s) > 0) : []),
+          .filter((s) => !showingTrending || savesOf(s) > 0 || isNew(s)) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [route, filter, vibe, saved, trendCounts]
   );
@@ -281,7 +287,7 @@ export default function App() {
                 : showingSaved
                   ? "Tap ♡ on any spot to save it here"
                   : showingTrending
-                    ? "Nothing trending yet. Save spots with ♡ to start it!"
+                    ? "Nothing trending for this vibe yet. Save spots with ♡!"
                   : "Zoom in to see parks, museums & more"}
           </Text>
         </View>
@@ -353,6 +359,13 @@ export default function App() {
               : ""}
           </Text>
           {selected.whyViral && <Text style={styles.cardWhy}>{selected.whyViral}</Text>}
+          {(isNew(selected) || eventDate(selected)) && (
+            <Text style={styles.cardTrend}>
+              {[eventDate(selected) && `📅 ${eventDate(selected)}`, isNew(selected) && "🆕 In the news"]
+                .filter(Boolean)
+                .join("  ·  ")}
+            </Text>
+          )}
           {savesOf(selected) > 0 && (
             <Text style={styles.cardTrend}>
               🔥 {savesOf(selected)} save{savesOf(selected) === 1 ? "" : "s"} this week

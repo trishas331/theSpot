@@ -12,7 +12,9 @@ import {
 } from "react-native";
 import { supabase } from "./lib/supabase";
 
-const CATEGORIES = ["Bakery", "Cafe", "Restaurant", "Bar", "Other"];
+const CATEGORIES = [
+  "Food", "Coffee & treats", "Drinks", "Activity", "Outdoors", "Free event", "Shopping", "Other",
+];
 
 export default function SubmitSpot({ visible, onClose }) {
   const [name, setName] = useState("");
@@ -89,7 +91,7 @@ export default function SubmitSpot({ visible, onClose }) {
                 style={styles.input}
                 value={name}
                 onChangeText={setName}
-                placeholder="e.g. Roggenart"
+                placeholder="e.g. Roggenart, Gravelly Point, a pop-up market..."
                 maxLength={100}
               />
 
@@ -113,18 +115,18 @@ export default function SubmitSpot({ visible, onClose }) {
                 style={styles.input}
                 value={address}
                 onChangeText={setAddress}
-                placeholder="Street address, Arlington, VA"
+                placeholder="Street address or neighborhood (anywhere in the DMV)"
                 maxLength={200}
               />
 
-              <Text style={styles.label}>Why is it trending?</Text>
+              <Text style={styles.label}>Why go? (you can paste a TikTok or Instagram link)</Text>
               <TextInput
                 style={[styles.input, styles.multiline]}
                 value={whyViral}
                 onChangeText={setWhyViral}
-                placeholder="What is it known for?"
+                placeholder="What is it known for? Is it cheap or free?"
                 multiline
-                maxLength={500}
+                maxLength={800}
               />
 
               {message && <Text style={styles.error}>{message}</Text>}
