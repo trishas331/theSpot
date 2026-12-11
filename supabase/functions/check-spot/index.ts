@@ -5,6 +5,7 @@
 //   - looks it up on the map (OpenStreetMap) to see if the place is real and where it is
 //   - looks for places already in theSpot nearby (possible duplicates)
 //   - asks Claude: real place? in our area? spam, rude or a joke? duplicate?
+// At most DAILY_MAX checks a day, so spam can't run up the bill.
 // It writes a verdict (looks_good / needs_review / reject) and a cleaned-up
 // name, category, type, price and blurb into the submission. It NEVER puts
 // anything on the map: you approve with  select approve_spot(<id>);
@@ -17,6 +18,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const MODEL = "claude-opus-5-5";
 const PER_CALL = 5;
+// Most AI checks per 24 hours (about 1 cent each). Past this, new suggestions
+// wait as "not checked yet" for you to review by hand; nothing is lost.
+const DAILY_MAX = 30;
 const anthropic = new Anthropic(); // reads ANTHROPIC_API_KEY
 
 const CORS = {
@@ -110,13 +114,22 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, secretKey());
+
+  // Daily spending cap.
+  const { count: today } = await db
+    .from("submissions")
+    .select("id", { count: "exact", head: true })
+    .gte("ai_checked_at", new Date(Date.now() - 864e5).toISOString());
+  const room = Math.min(PER_CALL, DAILY_MAX - (today ?? DAILY_MAX));
+  if (room <= 0) return json({ checked: [], paused: "daily limit" });
+
   const { data: todo, error } = await db
     .from("submissions")
     .select("id, name, category, address, why_viral")
     .is("ai_checked_at", null)
     .eq("status", "pending")
     .order("id")
-    .limit(PER_CALL);
+    .limit(room);
   if (error) {
     console.error(error);
     return json({ error: "busy" });
